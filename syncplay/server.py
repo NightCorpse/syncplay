@@ -107,6 +107,7 @@ class SyncFactory(Factory):
         features["torbox"] = self.torboxProxy is not None
         features["playlistQueue"] = True
         features["playlistLive"] = True
+        features["playlistYoutube"] = True
         features["maxChatMessageLength"] = self.maxChatMessageLength
         features["maxUsernameLength"] = self.maxUsernameLength
         features["maxRoomNameLength"] = constants.MAX_ROOM_NAME_LENGTH
@@ -299,6 +300,7 @@ class SyncFactory(Factory):
             nextIndex = files.index(nextItem) if nextItem is not None else None
         owners = room.playlistOwners
         room.liveItems.intersection_update(files)
+        room.youtubeTitles = {item: room.youtubeTitles[item] for item in files if item in room.youtubeTitles}
         room.playlistOwners = {item: owners[item] if item in owners else watcher
                                for item in files if item in owners or item not in previous}
         Room.setPlaylist(room, files, watcher)
@@ -318,6 +320,8 @@ class SyncFactory(Factory):
                     queue["liveEdge"] = room.liveEdge + time.monotonic() - room.liveStartedAt
             queue["removable"] = [i for i, item in enumerate(room.getPlaylist())
                                   if room.canControl(receiver) and room.playlistOwners.get(item, receiver) is receiver]
+            if room.youtubeTitles:
+                queue["youtubeTitles"] = room.youtubeTitles
             receiver._connector.setPlaylist(username, room.getPlaylist(), queue)
         else:
             if username is None and room.getSetBy():
@@ -334,7 +338,10 @@ class SyncFactory(Factory):
             Room.setPosition(room, 0, watcher)
         self._roomManager.broadcastRoom(watcher, lambda receiver: self.sendPlaylistQueue(receiver, watcher.getName(), reset))
 
-    def addPlaylistLive(self, watcher, item):
+    def addPlaylistYoutube(self, watcher, payload):
+        if not isinstance(payload, dict):
+            return
+        item = payload.get("url")
         room = watcher.getRoom()
         if (not room or not room.canControl(watcher) or not isinstance(item, str)
                 or not re.fullmatch(r"https://www\.youtube\.com/watch\?v=[A-Za-z0-9_-]{11}", item)):
@@ -342,7 +349,13 @@ class SyncFactory(Factory):
         files = room.getPlaylist()
         if item in files or not playlistIsValid(files + [item]):
             return
-        room.liveItems.add(item)
+        title = payload.get("title")
+        if isinstance(title, str):
+            title = truncateText(" ".join(title.split()), constants.MAX_FILENAME_LENGTH)
+            if title:
+                room.youtubeTitles[item] = title
+        if payload.get("live") is True:
+            room.liveItems.add(item)
         self.updatePlaylistQueue(watcher, files + [item])
 
     def startPlaylistLive(self, watcher, payload):
@@ -756,6 +769,7 @@ class Room(object):
         self._playlist = []
         self.playlistOwners = {}
         self.liveItems = set()
+        self.youtubeTitles = {}
         self.liveStarted = False
         self.liveStartedAt = 0
         self.liveEdge = 0

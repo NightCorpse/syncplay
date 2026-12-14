@@ -277,6 +277,12 @@ class MainWindow(QtWidgets.QMainWindow):
             title = utils.torboxTitle(value)
             return f"[TorBox] {title}" if title else super().displayText(value, locale)
 
+        def initStyleOption(self, option, index):
+            super().initStyleOption(option, index)
+            title = index.data(Qt.UserRole + constants.PLAYLISTITEM_YOUTUBE_TITLE_ROLE)
+            if title:
+                option.text = f"[YouTube] {title}"
+
         def paint(self, itemQPainter, optionQStyleOptionViewItem, indexQModelIndex):
             itemQPainter.save()
             optionQStyleOptionViewItem = QtWidgets.QStyleOptionViewItem(optionQStyleOptionViewItem)
@@ -417,6 +423,8 @@ class MainWindow(QtWidgets.QMainWindow):
                         self.item(item).setBackground(QtGui.QBrush(self.selfWindow.palette().color(QtGui.QPalette.Base)))
                 self.item(item).setData(Qt.UserRole + constants.PLAYLISTITEM_REMOVABLE_ROLE,
                                         bool(client and client.playlist.canRemoveQueueItem(itemFilename)))
+                self.item(item).setData(Qt.UserRole + constants.PLAYLISTITEM_YOUTUBE_TITLE_ROLE,
+                                        client.playlist.youtubeTitles.get(itemFilename) if client else None)
                 if isPlayingFilename:
                     self.item(item).setBackground(QtGui.QBrush(QtGui.QColor("#164637")))
                     self.item(item).setForeground(QtGui.QBrush(QtGui.QColor("#e4f9ef")))

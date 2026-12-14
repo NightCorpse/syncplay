@@ -762,8 +762,12 @@ class SyncplayClient(object):
         if self.isConnectedAndInARoom() and self.playlist.canRemoveQueueItem(item):
             self._protocol.sendSet({"playlistRemove": item})
 
+    def addPlaylistYoutube(self, url, title, live):
+        if self.isConnectedAndInARoom():
+            self._protocol.sendSet({"playlistAddYoutube": {"url": url, "title": title, "live": live}})
+
     def addPlaylistLive(self, url):
-        if self.isConnectedAndInARoom() and self.serverFeatures.get("playlistLive"):
+        if self.isConnectedAndInARoom():
             self._protocol.sendSet({"playlistAddLive": url})
 
     def handleTorboxResult(self, result):
@@ -1975,6 +1979,7 @@ class SyncplayPlaylist():
         self.queueRoom = None
         self.queueEndSent = None
         self.queueRemovable = None
+        self.youtubeTitles = {}
         self.queueLive = False
         self.queueLiveStarted = False
         self.liveClockReady = False
@@ -2153,6 +2158,7 @@ class SyncplayPlaylist():
             if username is not None:
                 self._ui.showMessage(getMessage("playlist-contents-changed-notification").format(username))
         self.queueRevision, self.queueRoom = revision, room
+        self.youtubeTitles = queue.get("youtubeTitles", {})
         removable = queue.get("removable")
         self.queueRemovable = {files[i] for i in removable if type(i) is int and 0 <= i < len(files)} if removable is not None else None
         self._playlistIndex = index if filename is not None else None

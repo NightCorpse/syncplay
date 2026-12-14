@@ -641,7 +641,9 @@ class SyncServerProtocol(JSONCommandProtocol):
             elif command == "playlistRemove" and self._logged:
                 self._factory.removePlaylistItem(self._watcher, set_[1])
             elif command == "playlistAddLive" and self._logged:
-                self._factory.addPlaylistLive(self._watcher, set_[1])
+                self._factory.addPlaylistYoutube(self._watcher, {"url": set_[1], "live": True})
+            elif command == "playlistAddYoutube" and self._logged:
+                self._factory.addPlaylistYoutube(self._watcher, set_[1])
             elif command == "playlistStartLive" and self._logged:
                 self._factory.startPlaylistLive(self._watcher, set_[1])
 
