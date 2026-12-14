@@ -56,7 +56,7 @@ class MpvPlayer(BasePlayer):
 
     @staticmethod
     def getStartupArgs(userArgs):
-        args = constants.MPV_ARGS
+        args = constants.MPV_ARGS.copy()
         args["script"] = findResourcePath("syncplayintf.lua")
         if userArgs:
             for argToAdd in userArgs:
@@ -74,6 +74,15 @@ class MpvPlayer(BasePlayer):
                     argName = argToAdd
                     argValue = ""
                 args[argName] = argValue
+        # Put these last so even aliases like --fs cannot override the startup window state.
+        for option, value in (
+            ("force-window", "yes"),
+            ("fullscreen", "no"),
+            ("window-maximized", "no"),
+            ("window-minimized", "no"),
+        ):
+            args.pop(option, None)
+            args[option] = value
         return args
 
     @staticmethod
