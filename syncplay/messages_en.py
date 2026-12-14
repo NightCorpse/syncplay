@@ -348,7 +348,7 @@ en = {
     "duration-heading-label": "Length",
     "filename-heading-label": "Filename",
     "notifications-heading-label": "Notifications",
-    "userlist-heading-label": "List of who is playing what",
+    "userlist-heading-label": "Users",
 
     "browseformedia-label": "Browse for media files",
 

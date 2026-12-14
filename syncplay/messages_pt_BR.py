@@ -331,7 +331,7 @@ pt_BR = {
     "duration-heading-label": "Duração",
     "filename-heading-label": "Nome do arquivo",
     "notifications-heading-label": "Notificações",
-    "userlist-heading-label": "Lista de quem está tocando o quê",
+    "userlist-heading-label": "Usuários",
 
     "browseformedia-label": "Navegar por arquivos de mídia",
 
