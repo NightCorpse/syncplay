@@ -360,6 +360,19 @@ end
 
 chat_timer=mp.add_periodic_timer(TICK_INTERVAL, chat_update)
 
+local loading_json = require('mp.utils').format_json
+local loading_path
+mp.add_hook('on_load', 0, function()
+    loading_path = mp.get_property('path')
+end)
+mp.register_event('end-file', function(event)
+    if event.reason == 'error' and loading_path then
+        mp.commandv('print-text', '<SyncplayLoadError>' ..
+            loading_json({path = loading_path, error = event.error or 'Playback failed'}))
+    end
+    loading_path = nil
+end)
+
 mp.observe_property('eof-reached', 'bool', function(e)
     if mp.get_property_native("eof-reached") == true then
         mp.command('print-text "<eof>"')

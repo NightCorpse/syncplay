@@ -120,6 +120,7 @@ class SyncplayClient(object):
         self._torboxRequests = {}
         self._torboxOpen = None
         self._torboxPlayback = None
+        self._playlistLoadingPath = None
         """:type : SyncClientProtocol|None"""
         self._player = None
         if config['room'] is None or config['room'] == '':
@@ -187,6 +188,7 @@ class SyncplayClient(object):
             self._protocol.drop()
         self._protocol = None
         self._torboxOpen = None
+        self.setPlaylistLoading(None)
         self.playlist.queueRevision = None
         for requestId in list(self._torboxRequests):
             self.handleTorboxResult({"request": requestId, "error": "Conexão com o servidor encerrada."})
@@ -589,6 +591,8 @@ class SyncplayClient(object):
             self.userlist.currentUser.file["duration"] = self._playerPosition
 
     def updateFile(self, filename, duration, path, mediaTitle=None, liveEdge=None):
+        if path and path == self._playlistLoadingPath:
+            self.setPlaylistLoading(None)
         self.lastUpdatedFileTime = time.time()
         newPath = ""
         if utils.isURL(path):
@@ -700,6 +704,10 @@ class SyncplayClient(object):
         if self._torboxOpen and self._torboxOpen[0] == filePath:
             return
         self._torboxOpen = None
+        loadingStream = self.playlist.matchesQueueItem(filePath) and (
+            utils.torboxTitle(filePath) or re.match(
+                r"https?://(?:(?:www|m|music)\.)?(?:youtube\.com|youtu\.be)(?:[/:?#]|$)", filePath, re.I))
+        self.setPlaylistLoading(filePath if loadingStream else None)
         if utils.torboxTitle(filePath):
             room = self.getRoom()
             pending = self._torboxOpen = (filePath, object())
@@ -715,6 +723,8 @@ class SyncplayClient(object):
                     self.ui.showErrorMessage(result.get("error", "Link de reprodução do TorBox inválido."))
                     return
                 self._torboxPlayback = (url, filePath)
+                if self._playlistLoadingPath == filePath:
+                    self._playlistLoadingPath = url
                 self._openPlayerFile(url, resetPosition)
 
             self.requestTorbox("resolve", resolved, item=filePath)
@@ -738,6 +748,7 @@ class SyncplayClient(object):
         self.playlist.doubleCheckForWatchedPreviousFile()
 
     def closePlaylistMedia(self):
+        self.setPlaylistLoading(None)
         self._torboxOpen = None
         self._torboxPlayback = None
         if self._player:
@@ -746,6 +757,15 @@ class SyncplayClient(object):
         if self._protocol and self._protocol.logged:
             self._protocol.sendFileSetting({})
         self.showUserList()
+
+    def setPlaylistLoading(self, filename):
+        self._playlistLoadingPath = filename
+        self.ui.setPlaylistLoading(filename)
+
+    def playlistStreamFailed(self, path, error):
+        if path and path == self._playlistLoadingPath:
+            self.setPlaylistLoading(None)
+            self.ui.showErrorMessage(getMessage("media-player-error").format(error))
 
     def requestTorbox(self, action, callback, **payload):
         if not self.isConnectedAndInARoom() or not self.serverFeatures.get("torbox"):
@@ -1868,6 +1888,9 @@ class UiManager(object):
     def setPlaylistIndexFilename(self, filename):
         self.__ui.setPlaylistIndexFilename(filename)
 
+    def setPlaylistLoading(self, filename):
+        self.__ui.setPlaylistLoading(filename)
+
     def fileSwitchFoundFiles(self):
         self.__ui.fileSwitchFoundFiles()
 
@@ -2167,6 +2190,8 @@ class SyncplayPlaylist():
         self._ui.setPlaylistIndexFilename(filename)
         if not changed and not startingLive:
             return
+        if changed:
+            self._client.setPlaylistLoading(None)
         self.queuedIndexFilename = None
         self.clearNearEOFMarker()
         self._client._torboxOpen = None

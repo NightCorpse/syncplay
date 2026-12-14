@@ -360,6 +360,7 @@ en = {
     "saveplaylisttofile-menu-label": "&Save playlist to file",
     "reconnect-menu-label": "&Reconnect to server",
     "return-to-setup-label": "Leave",
+    "playlist-loading-label": "Loading…",
     "exit-menu-label": "E&xit",
     "advanced-menu-label": "&Advanced",
     "window-menu-label": "&Window",

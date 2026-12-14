@@ -7,6 +7,7 @@ import time
 import subprocess
 import threading
 import ast
+import json
 import tempfile
 
 from syncplay import constants, ytdlp
@@ -507,6 +508,14 @@ class MpvPlayer(BasePlayer):
 
         if "<eof>" in line:
             self.eofDetected()
+
+        if line.startswith("<SyncplayLoadError>"):
+            try:
+                failure = json.loads(line[len("<SyncplayLoadError>"):])
+            except ValueError:
+                return
+            self.reactor.callFromThread(self._client.playlistStreamFailed, failure["path"], failure["error"])
+            return
 
         if "<paused=" in line and ", pos=" in line:
             update_string = line.replace(">", "<").replace("=", "<").replace(", ", "<").split("<")

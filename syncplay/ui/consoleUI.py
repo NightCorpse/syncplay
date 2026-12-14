@@ -36,6 +36,9 @@ class ConsoleUI(threading.Thread):
     def setPlaylistIndexFilename(self, filename):
         pass
 
+    def setPlaylistLoading(self, filename):
+        pass
+
     def run(self):
         try:
             while True:

@@ -337,6 +337,7 @@ pt_BR = {
 
     "file-menu-label": "&Arquivo",  # & precedes shortcut key
     "return-to-setup-label": "Sair",
+    "playlist-loading-label": "Carregando…",
     "openmedia-menu-label": "A&brir arquivo de mídia",
     "openstreamurl-menu-label": "Abrir &URL de stream de mídia",
     "setmediadirectories-menu-label": "Definir &diretórios de mídias",
