@@ -14,6 +14,7 @@ from twisted.internet import task
 
 from syncplay import utils, constants, version, revision, release_number
 from syncplay.messages import getMessage
+from syncplay.players.mpv import MpvPlayer
 from syncplay.ui.consoleUI import ConsoleUI
 from syncplay.utils import resourcespath
 from syncplay.utils import isLinux, isWindows, isMacOS
@@ -601,6 +602,8 @@ class MainWindow(QtWidgets.QMainWindow):
         if self.console:
             self.console.addClient(client)
         self.config = self._syncplayClient.getConfig()
+        playerClass = self.config["playerClass"]
+        self.chatReactions.setVisible(playerClass is not None and issubclass(playerClass, MpvPlayer))
         self.roomsCombobox.setEditText(self._syncplayClient.getRoom())
         self.fillRoomsCombobox()
         try:
@@ -1676,6 +1679,15 @@ class MainWindow(QtWidgets.QMainWindow):
         window.chatLayout.addWidget(window.chatInput)
         window.chatLayout.addWidget(window.chatButton)
         window.chatFrame.setMaximumHeight(window.chatFrame.sizeHint().height())
+        window.chatReactions = QtWidgets.QWidget()
+        reactionsLayout = QtWidgets.QHBoxLayout(window.chatReactions)
+        reactionsLayout.setContentsMargins(0, 0, 0, 0)
+        for emoji in ("❤️", "😂", "😮", "🔥", "👏", "😢", "💀", "🍿"):
+            button = QtWidgets.QToolButton()
+            button.setText(emoji)
+            reactionsLayout.addWidget(button)
+        reactionsLayout.addStretch()
+        window.chatReactions.hide()
         window.outputFrame = QtWidgets.QFrame()
         window.outputFrame.setLineWidth(0)
         window.outputFrame.setMidLineWidth(0)
@@ -1684,6 +1696,7 @@ class MainWindow(QtWidgets.QMainWindow):
         window.outputLayout.addWidget(window.outputlabel)
         window.outputLayout.addWidget(window.outputbox)
         window.outputLayout.addWidget(window.chatFrame)
+        window.outputLayout.addWidget(window.chatReactions)
         window.outputFrame.setLayout(window.outputLayout)
 
         window.listLayout = QtWidgets.QVBoxLayout()
