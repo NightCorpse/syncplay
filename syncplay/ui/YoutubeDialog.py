@@ -31,6 +31,7 @@ QDialog#youtube QLineEdit:focus, QDialog#youtube QPushButton:hover:enabled { bor
 QDialog#youtube QPushButton#primary:enabled { background: #d6002b; color: white; }
 QDialog#youtube QPushButton#currentPage { border-color: #ff0033; }
 QDialog#youtube QPushButton:disabled { color: #888; }
+QDialog#youtube QPushButton#currentPage[loading="true"] { border-color: #3f3f3f; }
 """
 
 
@@ -247,9 +248,9 @@ class YoutubeDialog(QtWidgets.QDialog):
         self.status.setText(message if message is not None else ("" if entries else "Nenhum vídeo encontrado."))
         while self.pager.count():
             self.pager.takeAt(0).widget().deleteLater()
-        if loading or (self.lastPage == 1 and self.page == 1):
+        if self.lastPage == 1 and self.page == 1:
             return
-        first = max(1, min(self.page - 4, self.lastPage - 4))
+        first = max(1, self.page - 4)
         last = min(first + 4, self.lastPage)
         buttons = [("‹", min(self.page - 1, self.lastPage))]
         buttons += [(str(page), page) for page in range(first, last + 1)]
@@ -259,7 +260,8 @@ class YoutubeDialog(QtWidgets.QDialog):
             button.setAutoDefault(False)
             if text == str(self.page):
                 button.setObjectName("currentPage")
-            button.setEnabled(1 <= page <= self.lastPage and page != self.page)
+                button.setProperty("loading", loading)
+            button.setEnabled(not loading and 1 <= page <= self.lastPage and page != self.page)
             button.clicked.connect(lambda checked=False, target=page: self.loadPage(target))
             self.pager.addWidget(button)
 
