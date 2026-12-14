@@ -552,19 +552,6 @@ class MainWindow(QtWidgets.QMainWindow):
             else:
                 super(MainWindow.PlaylistWidget, self).dropEvent(event)
 
-    class topSplitter(QtWidgets.QSplitter):
-        def createHandle(self):
-            return self.topSplitterHandle(self.orientation(), self)
-
-        class topSplitterHandle(QtWidgets.QSplitterHandle):
-            def mouseReleaseEvent(self, event):
-                QtWidgets.QSplitterHandle.mouseReleaseEvent(self, event)
-                self.parent().parent().parent().updateListGeometry()
-
-            def mouseMoveEvent(self, event):
-                QtWidgets.QSplitterHandle.mouseMoveEvent(self, event)
-                self.parent().parent().parent().updateListGeometry()
-
     def needsClient(f):  # @NoSelf
         @wraps(f)
         def wrapper(self, *args, **kwds):
@@ -1655,8 +1642,6 @@ class MainWindow(QtWidgets.QMainWindow):
         self._syncplayClient.sendReaction(emoji)
 
     def addTopLayout(self, window):
-        window.topSplit = self.topSplitter(Qt.Horizontal, self)
-
         window.outputLayout = QtWidgets.QVBoxLayout()
         window.outputbox = QtWidgets.QTextBrowser()
         if isDarkMode: window.outputbox.document().setDefaultStyleSheet(constants.STYLE_DARK_LINKS_COLOR);
@@ -1690,16 +1675,23 @@ class MainWindow(QtWidgets.QMainWindow):
         window.chatLayout.addWidget(window.chatButton)
         window.chatFrame.setMaximumHeight(window.chatFrame.sizeHint().height())
         window.chatReactions = QtWidgets.QWidget()
-        reactionsLayout = QtWidgets.QHBoxLayout(window.chatReactions)
+        reactionsLayout = QtWidgets.QGridLayout(window.chatReactions)
         reactionsLayout.setContentsMargins(0, 0, 0, 0)
-        for emoji in constants.REACTION_EMOJIS:
-            button = QtWidgets.QToolButton()
-            button.setText(emoji)
-            button.clicked.connect(lambda checked=False, emoji=emoji: self.sendReaction(emoji))
-            reactionsLayout.addWidget(button)
-        reactionsLayout.addStretch()
+        emojiFont = window.chatReactions.font()
+        emojiFont.setPixelSize(20)
+        for row, emojis in enumerate(constants.REACTION_EMOJI_ROWS):
+            for column, emoji in enumerate(emojis):
+                button = QtWidgets.QToolButton()
+                button.setText(emoji)
+                button.setFont(emojiFont)
+                button.setMinimumHeight(36)
+                button.setSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed)
+                button.clicked.connect(lambda checked=False, emoji=emoji: self.sendReaction(emoji))
+                reactionsLayout.addWidget(button, row, column)
+                reactionsLayout.setColumnStretch(column, 1)
         window.chatReactions.hide()
         window.outputFrame = QtWidgets.QFrame()
+        window.outputFrame.setFixedWidth(400)
         window.outputFrame.setLineWidth(0)
         window.outputFrame.setMidLineWidth(0)
         if isMacOS(): window.outputLayout.setSpacing(8)
@@ -1790,14 +1782,10 @@ class MainWindow(QtWidgets.QMainWindow):
         window.listFrame.setLayout(window.listLayout)
         if isMacOS(): window.listFrame.setMinimumHeight(window.outputFrame.height())
 
-        window.topSplit.addWidget(window.outputFrame)
-        window.topSplit.addWidget(window.listFrame)
-        window.topSplit.setHandleWidth(6)
-        window.topSplit.setStretchFactor(0, 4)
-        window.topSplit.setStretchFactor(1, 5)
-        window.topSplit.setStyle(QtWidgets.QStyleFactory.create("fusion"))
-        window.mainLayout.addWidget(window.topSplit)
-        window.topSplit.setSizePolicy(QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Expanding)
+        topLayout = QtWidgets.QHBoxLayout()
+        topLayout.addWidget(window.outputFrame)
+        topLayout.addWidget(window.listFrame, 1)
+        window.mainLayout.addLayout(topLayout, 1)
 
     def addBottomLayout(self, window):
         window.bottomLayout = QtWidgets.QHBoxLayout()

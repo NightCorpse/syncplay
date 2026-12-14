@@ -379,7 +379,11 @@ OSD_CHAT = "chat"
 
 CHATROOM_MODE = "Chatroom"
 SCROLLING_MODE = "Scrolling"
-REACTION_EMOJIS = ("❤️", "😂", "😮", "🔥", "👏", "😢", "💀", "🍿")
+REACTION_EMOJI_ROWS = (
+    ("😂", "😮", "😱", "😢", "🤯", "🤬", "🤦"),
+    ("❤️", "👏", "🔥", "💥", "💀", "🤡", "🍿"),
+)
+REACTION_EMOJIS = tuple(emoji for row in REACTION_EMOJI_ROWS for emoji in row)
 REACTION_COOLDOWN_MS = 600
 
 SYNCPLAY_UPDATE_URL = "https://syncplay.pl/checkforupdate?{}"  # Params
