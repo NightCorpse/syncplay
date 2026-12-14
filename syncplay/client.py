@@ -1593,7 +1593,18 @@ class SyncplayUserlist(object):
                 self.ui.showMessage(message, hideFromOSD)
             else:
                 duration = utils.formatTime(file_['duration'])
-                message = getMessage("playing-notification").format(username, file_['name'], duration)
+                filename = file_['name']
+                torboxTitle = utils.torboxTitle(filename)
+                youtubeTitle = self._client.playlist.youtubeTitles.get(filename) if self.currentUser.room == room else None
+                if torboxTitle:
+                    filename = f"[TorBox] {torboxTitle}"
+                elif youtubeTitle:
+                    filename = f"[YouTube] {youtubeTitle}"
+                elif username == self.currentUser.username and utils.isURL(filename):
+                    currentFile = self.currentUser.file or {}
+                    if currentFile.get("name") == filename:
+                        filename = currentFile.get("mediaTitle") or filename
+                message = getMessage("playing-notification").format(username, filename, duration)
                 if self.currentUser.room != room or self.currentUser.username == username:
                     message += getMessage("playing-notification/room-addendum").format(room)
                 self.ui.showMessage(message, hideFromOSD)
