@@ -795,15 +795,11 @@ class ConfigDialog(QtWidgets.QDialog):
         self.chatInputLayout = QtWidgets.QGridLayout()
         self.chatLayout.addWidget(self.chatInputGroup)
         self.chatInputGroup.setLayout(self.chatInputLayout)
-        self.chatInputEnabledCheckbox = QCheckBox(getMessage("chatinputenabled-label"))
-        self.chatInputEnabledCheckbox.setObjectName("chatInputEnabled")
-        self.chatInputLayout.addWidget(self.chatInputEnabledCheckbox, 1, 0, 1, 1, Qt.AlignLeft)
-
         self.chatDirectInputCheckbox = QCheckBox(getMessage("chatdirectinput-label"))
         self.chatDirectInputCheckbox.setObjectName("chatDirectInput")
         self.chatDirectInputCheckbox.setStyleSheet(
             constants.STYLE_SUBCHECKBOX.format(self.posixresourcespath + "chevrons_right.png"))
-        self.chatInputLayout.addWidget(self.chatDirectInputCheckbox, 2, 0, 1, 1, Qt.AlignLeft)
+        self.chatInputLayout.addWidget(self.chatDirectInputCheckbox, 0, 0, 1, 1, Qt.AlignLeft)
 
         self.inputFontLayout = QtWidgets.QHBoxLayout()
         self.inputFontLayout.setContentsMargins(0, 0, 0, 0)
@@ -826,7 +822,7 @@ class ConfigDialog(QtWidgets.QDialog):
         self.inputFontLayout.addWidget(self.chatFontLabel, Qt.AlignLeft)
         self.inputFontLayout.addWidget(self.chatInputFontButton, Qt.AlignLeft)
         self.inputFontLayout.addWidget(self.chatInputColourButton, Qt.AlignLeft)
-        self.chatInputLayout.addWidget(self.inputFontFrame, 3, 0, 1, 3, Qt.AlignLeft)
+        self.chatInputLayout.addWidget(self.inputFontFrame, 1, 0, 1, 3, Qt.AlignLeft)
 
         self.chatInputPositionFrame = QtWidgets.QFrame()
         self.chatInputPositionLayout = QtWidgets.QHBoxLayout()
@@ -854,10 +850,6 @@ class ConfigDialog(QtWidgets.QDialog):
         self.chatInputPositionLayout.addWidget(self.chatInputBottomOption)
         self.chatInputLayout.addWidget(self.chatInputPositionFrame)
 
-        self.subitems['chatInputEnabled'] = [self.chatInputPositionLabel.objectName(), self.chatInputTopOption.objectName(),
-                                             self.chatInputMiddleOption.objectName(), self.chatInputBottomOption.objectName(),
-                                             self.chatInputFontButton.objectName(), self.chatFontLabel.objectName(),
-                                             self.chatInputColourButton.objectName(), self.chatDirectInputCheckbox.objectName()]
         # Output
         self.chatOutputGroup = QtWidgets.QGroupBox(getMessage("chatoutputheader-label"))
         self.chatOutputLayout = QtWidgets.QGridLayout()
