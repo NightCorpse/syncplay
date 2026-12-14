@@ -12,6 +12,7 @@ from twisted.web.resource import Resource
 from twisted.web.server import NOT_DONE_YET, Site
 
 from syncplay.utils import isTorboxProxyURL
+from syncplay.torboxCache import TorboxCache
 
 
 class TorboxAgent(Agent):
@@ -65,7 +66,7 @@ class TorboxProxy(Resource):
     responseHeaders = (b"content-type", b"content-length", b"content-range",
                        b"accept-ranges", b"content-disposition", b"etag", b"last-modified")
 
-    def __init__(self, publicURL):
+    def __init__(self, publicURL, cacheBytes=None, cacheDirectory=None):
         super().__init__()
         parsed = urlsplit(publicURL)
         if not isTorboxProxyURL(publicURL) or parsed.query or parsed.fragment:
@@ -73,6 +74,7 @@ class TorboxProxy(Resource):
         self.publicURL = publicURL.rstrip("/")
         self.tickets = {}
         self.agent = RedirectAgent(TorboxAgent(reactor, connectTimeout=15), redirectLimit=5)
+        self.cache = TorboxCache(self.agent, cacheBytes, cacheDirectory) if cacheBytes is not None else None
 
     def site(self):
         root = Resource()
@@ -111,6 +113,8 @@ class TorboxProxy(Resource):
                 return b"Unsupported byte range."
             headers.addRawHeader(b"range", byteRange.encode("ascii"))
         request.setHeader(b"cache-control", b"private, no-store")
+        if self.cache:
+            return self.cache.render(request, upstream, byteRange)
         relay = MediaBody(request)
         pending = defer.maybeDeferred(self.agent.request, request.method, upstream.encode("ascii"), headers)
         pending.addTimeout(45, reactor)

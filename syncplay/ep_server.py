@@ -60,13 +60,17 @@ def main():
 
     proxyURL = os.environ.get("SYNCPLAY_TORBOX_PROXY_URL")
     if proxyURL and torbox.isConfigured():
-        proxy = TorboxProxy(proxyURL)
+        mode = os.environ.get("SYNCPLAY_TORBOX_PROXY_MODE", "relay")
+        if mode not in ("relay", "cache"):
+            argsGetter._argparser.error("SYNCPLAY_TORBOX_PROXY_MODE must be relay or cache")
+        cacheBytes = int(os.environ.get("SYNCPLAY_TORBOX_CACHE_MIB", "10240")) * 1024 * 1024 if mode == "cache" else None
+        proxy = TorboxProxy(proxyURL, cacheBytes, os.environ.get("SYNCPLAY_TORBOX_CACHE_DIR"))
         endpoint = TCP4ServerEndpoint(reactor, int(os.environ.get("SYNCPLAY_TORBOX_PROXY_PORT", "8998")),
                                       interface="127.0.0.1")
 
         def proxyListening(port):
             factory.torboxProxy = proxy
-            print("TorBox proxy listening on {}".format(port.getHost()))
+            print("TorBox proxy ({}) listening on {}".format(mode, port.getHost()))
 
         def proxyFailed(failure):
             print("TorBox proxy unavailable: {}".format(failure.getErrorMessage()))
