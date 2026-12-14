@@ -1696,7 +1696,9 @@ class SyncplayUserlist(object):
             if file_ is not None:
                 user.file = file_
         elif username == self.currentUser.username:
-            self.__showUserChangeMessage(username, room, file_)
+            # An empty file update clears playback; a room-only update has no file field.
+            if file_ is None or file_:
+                self.__showUserChangeMessage(username, room, file_)
         else:
             self.addUser(username, room, file_)
         self.userListChange(room)
