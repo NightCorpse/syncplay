@@ -1915,10 +1915,6 @@ class MainWindow(QtWidgets.QMainWindow):
             QtGui.QPixmap(resourcespath + 'help.png'),
             getMessage("userguide-menu-label"))
         window.userguideAction.triggered.connect(self.openUserGuide)
-        window.updateAction = window.helpMenu.addAction(
-            QtGui.QPixmap(resourcespath + 'application_get.png'),
-            getMessage("update-menu-label"))
-        window.updateAction.triggered.connect(self.userCheckForUpdates)
 
         if not isMacOS():
             window.helpMenu.addSeparator()
@@ -2035,9 +2031,6 @@ class MainWindow(QtWidgets.QMainWindow):
         except Exception as e:
             self.showDebugMessage("Automatic check for updates failed. An update check was manually trigggered. Reason: {}".format(str(e)))
             self.checkForUpdates()
-
-    def userCheckForUpdates(self):
-        self.checkForUpdates(userInitiated=True)
 
     @needsClient
     def checkForUpdates(self, userInitiated=False):
