@@ -458,7 +458,7 @@ opts = {
     ['chatOutputFontWeight'] = 1,
     ['chatOutputFontUnderline'] = false,
     ['chatOutputFontColor'] = "#FFFFFF",
-    ['chatOutputMode'] = "Chatroom",
+    ['chatOutputMode'] = CHAT_MODE_SCROLLING,
     ['scrollingFirstRowOffset'] = 2,
     -- Can be "Chatroom", "Subtitle" or "Scrolling" style
     ['chatMaxLines'] = 7,

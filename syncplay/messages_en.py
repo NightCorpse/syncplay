@@ -310,7 +310,7 @@ en = {
     "chatoutputenabled-label": "Enable chat output in media player (mpv only for now)",
     "chatoutputposition-label": "Output mode",
     "chat-chatroom-option": "Chatroom style",
-    "chat-scrolling-option": "Scrolling style",
+    "chat-scrolling-option": "Danmaku style",
 
     "mpv-key-tab-hint": "[TAB] to toggle access to alphabet row key shortcuts.",
     "mpv-key-hint": "[ENTER] to send message. [ESC] to escape chat mode.",

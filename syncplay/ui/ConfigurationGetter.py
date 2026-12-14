@@ -96,7 +96,7 @@ class ConfigurationGetter(object):
             "chatOutputRelativeFontSize": constants.DEFAULT_CHAT_FONT_SIZE,
             "chatOutputFontWeight": constants.DEFAULT_CHAT_FONT_WEIGHT,
             "chatOutputFontUnderline": False,
-            "chatOutputMode": constants.CHATROOM_MODE,
+            "chatOutputMode": constants.SCROLLING_MODE,
             "chatMaxLines": 7,
             "chatTopMargin": 25,
             "chatLeftMargin": 20,

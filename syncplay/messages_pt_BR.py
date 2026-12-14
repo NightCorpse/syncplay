@@ -293,7 +293,7 @@ pt_BR = {
     "chatoutputenabled-label": "Habilitar saída de chat no reprodutor de mídia (apenas no mpv por enquanto)",
     "chatoutputposition-label": "Modo de saída",
     "chat-chatroom-option": "Estilo da sala de bate-papo",
-    "chat-scrolling-option": "Estilo de rolagem",
+    "chat-scrolling-option": "Estilo danmaku",
 
     "mpv-key-tab-hint": "[TAB] para alternar acesso instantâneo ao chat.",
     "mpv-key-hint": "[ENTER] para enviar mensagem. [ESC] para sair do modo de chat.",
