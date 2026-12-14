@@ -187,6 +187,7 @@ class SyncplayClient(object):
             self._protocol.drop()
         self._protocol = None
         self._torboxOpen = None
+        self.playlist.queueRevision = None
         for requestId in list(self._torboxRequests):
             self.handleTorboxResult({"request": requestId, "error": "Conexão com o servidor encerrada."})
 
@@ -271,7 +272,8 @@ class SyncplayClient(object):
             pauseChange and paused and currentLength > constants.PLAYLIST_LOAD_NEXT_FILE_MINIMUM_LENGTH
             and abs(position - currentLength) < constants.PLAYLIST_LOAD_NEXT_FILE_TIME_FROM_END_THRESHOLD
         ):
-            self.playlist.advancePlaylistCheck()
+            if not self.serverFeatures.get("playlistQueue"):
+                self.playlist.advancePlaylistCheck()
         elif pauseChange and "readiness" in self.serverFeatures and self.serverFeatures["readiness"]:
             if (
                 currentLength == 0 or currentLength == -1 or
@@ -567,7 +569,12 @@ class SyncplayClient(object):
             return True
         return self._globalPaused
 
-    def eofReportedByPlayer(self):
+    def eofReportedByPlayer(self, path=None):
+        if self.serverFeatures.get("playlistQueue"):
+            file = self.userlist.currentUser.file
+            if file and file["path"] == path:
+                self.playlist.reportQueueEnd()
+            return
         if self.playlist.notJustChangedPlaylist() and self.userlist.currentUser.file:
             self.ui.showDebugMessage("Fixing file duration to allow for playlist advancement")
             self.userlist.currentUser.file["duration"] = self._playerPosition
@@ -599,7 +606,12 @@ class SyncplayClient(object):
             if mediaTitle and not utils.isURL(mediaTitle):
                 self.userlist.currentUser.file["mediaTitle"] = mediaTitle
         self.sendFile()
-        self.playlist.changeToPlaylistIndexFromFilename(filename)
+        if self.serverFeatures.get("playlistQueue"):
+            if self.playlist.matchesQueueItem(filename):
+                self.setPosition(self.getGlobalPosition())
+                self.setPaused(self.getGlobalPaused())
+        else:
+            self.playlist.changeToPlaylistIndexFromFilename(filename)
         self.playlist.doubleCheckForWatchedPreviousFile()
 
     def setTrustedDomains(self, newTrustedDomains):
@@ -673,10 +685,12 @@ class SyncplayClient(object):
         return trustable and trusted
 
     def openFile(self, filePath, resetPosition=False, fromUser=False):
+        if self._torboxOpen and self._torboxOpen[0] == filePath:
+            return
         self._torboxOpen = None
         if utils.torboxTitle(filePath):
             room = self.getRoom()
-            pending = self._torboxOpen = object()
+            pending = self._torboxOpen = (filePath, object())
 
             def resolved(result):
                 if self._torboxOpen is not pending or self.getRoom() != room:
@@ -684,6 +698,8 @@ class SyncplayClient(object):
                 self._torboxOpen = None
                 url = result.get("url")
                 if not utils.isTorboxProxyURL(url):
+                    if self.serverFeatures.get("playlistQueue"):
+                        self.closePlaylistMedia()
                     self.ui.showErrorMessage(result.get("error", "Link de reprodução do TorBox inválido."))
                     return
                 self._torboxPlayback = (url, filePath)
@@ -709,6 +725,16 @@ class SyncplayClient(object):
             self.autoplayCheck()
         self.playlist.doubleCheckForWatchedPreviousFile()
 
+    def closePlaylistMedia(self):
+        self._torboxOpen = None
+        self._torboxPlayback = None
+        if self._player:
+            self._player.closeFile()
+        self.userlist.currentUser.file = None
+        if self._protocol and self._protocol.logged:
+            self._protocol.sendFileSetting({})
+        self.showUserList()
+
     def requestTorbox(self, action, callback, **payload):
         if not self.isConnectedAndInARoom() or not self.serverFeatures.get("torbox"):
             callback({"error": "Conecte-se a um servidor Syncplay com TorBox."})
@@ -719,6 +745,10 @@ class SyncplayClient(object):
                                     {"request": requestId, "error": "O TorBox demorou para responder."})
         self._torboxRequests[requestId] = (callback, timeout)
         self._protocol.sendSet({"torbox": {"request": requestId, "action": action, **payload}})
+
+    def removeQueueItem(self, item):
+        if self.isConnectedAndInARoom() and self.playlist.canRemoveQueueItem(item):
+            self._protocol.sendSet({"playlistRemove": item})
 
     def handleTorboxResult(self, result):
         pending = self._torboxRequests.pop(result.get("request"), None)
@@ -844,6 +874,7 @@ class SyncplayClient(object):
         features["uiMode"] = self.ui.getUIMode()
         playerClass = self._config["playerClass"]
         features["emojiReactions"] = not self._config["noGui"] and playerClass is not None and issubclass(playerClass, MpvPlayer)
+        features["playlistQueue"] = True
 
         # Static for this version/release of Syncplay:
         features["featureList"] = True
@@ -1608,7 +1639,7 @@ class SyncplayUserlist(object):
                 user.setControllerStatus(isController=False)
             self.__displayModUserMessage(username, room, file_, user, oldRoom)
             user.room = room
-            if file_:
+            if file_ is not None:
                 user.file = file_
         elif username == self.currentUser.username:
             self.__showUserChangeMessage(username, room, file_)
@@ -1921,6 +1952,10 @@ class SyncplayPlaylist():
         self.lastNearEOFWasPlaying = False
         self.lastOwnPlaylistIndexEchoName = None
         self.lastOwnPlaylistIndexEchoTime = 0.0
+        self.queueRevision = None
+        self.queueRoom = None
+        self.queueEndSent = None
+        self.queueRemovable = None
 
     def clearNearEOFMarker(self):
         self.lastNearEOFName = None
@@ -2016,6 +2051,13 @@ class SyncplayPlaylist():
             return
         if username is None and not self._client.sharedPlaylistIsEnabled():
             return
+        if username is None and self._client.serverFeatures.get("playlistQueue"):
+            if self._client.isConnectedAndInARoom() and 0 <= index < len(self._playlist):
+                if index == self._playlistIndex:
+                    self.loadCurrentPlaylistIndex()
+                else:
+                    self._client.setPlaylistIndex(index)
+            return
         self._lastPlaylistIndexChange = time.time()
         if self._client.playerIsNotReady():
             if not self.addedChangeListCallback:
@@ -2063,6 +2105,75 @@ class SyncplayPlaylist():
             self._ui.showMessage(getMessage("playlist-selection-changed-notification").format(username))
             self.switchToNewPlaylistIndex(index, resetPosition=resetPosition)
 
+    def applyServerQueue(self, files, username, queue):
+        if not self._client.sharedPlaylistIsEnabled():
+            return
+        index = queue["index"]
+        filename = files[index] if type(index) is int and 0 <= index < len(files) else None
+        room = self._client.getRoom()
+        revision = queue["revision"]
+        hadActive = self.queueRoom == room and self._playlistIndex is not None and bool(self._playlist)
+        changed = revision != self.queueRevision or self.queueRoom != room
+        if files != self._playlist:
+            self._updateUndoPlaylistBuffer(newPlaylist=files, newRoom=room)
+            self._playlist = files
+            if username is not None:
+                self._ui.showMessage(getMessage("playlist-contents-changed-notification").format(username))
+        self.queueRevision, self.queueRoom = revision, room
+        removable = queue.get("removable")
+        self.queueRemovable = {files[i] for i in removable if type(i) is int and 0 <= i < len(files)} if removable is not None else None
+        self._playlistIndex = index if filename is not None else None
+        self._client.playlistMayNeedRestoring = False
+        self._ui.setPlaylist(files)
+        self._ui.setPlaylistIndexFilename(filename)
+        if not changed:
+            return
+        self.queuedIndexFilename = None
+        self.clearNearEOFMarker()
+        self._client._torboxOpen = None
+        self._client._globalPosition = queue["position"]
+        self._client._globalPaused = queue["paused"]
+        self._client._lastGlobalUpdate = time.time()
+        if filename is None:
+            if hadActive or queue["reset"]:
+                self._client.closePlaylistMedia()
+            elif self._client.delayedLoadPath:
+                self.loadDelayedPath(index)
+            return
+
+        def load(*_):
+            if self.queueRevision != revision or self._client.getRoom() != room:
+                return
+            file = self._client.userlist.currentUser.file
+            if queue["reset"] or not file or not self.matchesQueueItem(file["name"]):
+                self.switchToNewPlaylistIndex(self._playlistIndex)
+            else:
+                self._client.setPosition(self._client.getGlobalPosition())
+                self._client.setPaused(self._client.getGlobalPaused())
+
+        if self._client.playerIsNotReady():
+            self._client.addPlayerReadyCallback(load)
+        else:
+            load()
+
+    def matchesQueueItem(self, filename):
+        return (filename is not None and self._playlistIndex is not None and 0 <= self._playlistIndex < len(self._playlist)
+                and utils.sameFilename(self._playlist[self._playlistIndex], filename))
+
+    def canRemoveQueueItem(self, item):
+        return self.queueRemovable is not None and item in self.queueRemovable
+
+    def reportQueueEnd(self):
+        client = self._client
+        file = client.userlist.currentUser.file
+        if (not self.queueRevision or self.queueRevision == self.queueEndSent or not file
+                or not client.isConnectedAndInARoom() or not client.userlist.currentUser.canControl()
+                or self.queueRoom != client.getRoom() or not self.matchesQueueItem(file["name"])):
+            return
+        self.queueEndSent = self.queueRevision
+        client.watched.markCurrentFileWatched()
+        client._protocol.sendSet({"playlistEnded": {"revision": self.queueRevision, "item": self._playlist[self._playlistIndex]}})
+
     def canSwitchToNextPlaylistIndex(self):
         if self._thereIsNextPlaylistIndex() and self._client.sharedPlaylistIsEnabled():
             try:
@@ -2106,6 +2217,8 @@ class SyncplayPlaylist():
                 if self._client.isURITrusted(filename):
                     self._client.openFile(filename, resetPosition=resetPosition)
                 else:
+                    if self._client.serverFeatures.get("playlistQueue"):
+                        self._client.closePlaylistMedia()
                     self._ui.showErrorMessage(getMessage("cannot-add-unsafe-path-error").format(filename))
                 return
             else:
@@ -2113,6 +2226,8 @@ class SyncplayPlaylist():
             if path:
                 self._client.openFile(path, resetPosition=resetPosition)
             else:
+                if self._client.serverFeatures.get("playlistQueue"):
+                    self._client.closePlaylistMedia()
                 self._ui.showErrorMessage(getMessage("cannot-find-file-for-playlist-switch-error").format(filename))
                 return
         except IndexError:
@@ -2179,6 +2294,10 @@ class SyncplayPlaylist():
             return self._client.sharedPlaylistIsEnabled() and self._playlist != None and files == [] and username == None and not self._playlistBufferIsFromOldRoom(self._client.userlist.currentUser.room)
 
     def changePlaylist(self, files, username=None, resetIndex=False):
+        if (username is None and self._client.serverFeatures.get("playlistQueue")
+                and self._client.isConnectedAndInARoom() and self._client.sharedPlaylistIsEnabled()):
+            self._client._protocol.setPlaylist(files)
+            return
         if self.playlistNeedsRestoring(files, username):
             self._ui.showDebugMessage("Restoring playlist on reconnect...")
             files = self._playlist.copy()
@@ -2235,7 +2354,7 @@ class SyncplayPlaylist():
     def shuffleRemainingPlaylist(self):
         if self._playlist and len(self._playlist) > 0:
             shuffledPlaylist = deepcopy(self._playlist)
-            shufflePoint = self._playlistIndex + 1
+            shufflePoint = 0 if self._playlistIndex is None else self._playlistIndex + 1
             partToKeep = shuffledPlaylist[:shufflePoint]
             partToShuffle = shuffledPlaylist[shufflePoint:]
             random.shuffle(partToShuffle)
@@ -2248,13 +2367,14 @@ class SyncplayPlaylist():
             shuffledPlaylist = deepcopy(self._playlist)
             random.shuffle(shuffledPlaylist)
             self.changePlaylist(shuffledPlaylist, username=None, resetIndex=True)
-            self.switchToNewPlaylistIndex(0, resetPosition=True)
+            if not self._client.serverFeatures.get("playlistQueue"):
+                self.switchToNewPlaylistIndex(0, resetPosition=True)
 
     def canUndoPlaylist(self, currentPlaylist):
         return self._previousPlaylist is not None and currentPlaylist != self._previousPlaylist
 
     def loadCurrentPlaylistIndex(self):
-        if self._notPlayingCurrentIndex():
+        if self._playlistIndex is not None and self._notPlayingCurrentIndex():
             self.switchToNewPlaylistIndex(self._playlistIndex)
 
     @needsSharedPlaylistsEnabled

@@ -2,6 +2,7 @@ import argparse
 import codecs
 import hashlib
 import os
+import secrets
 import time
 from string import Template
 
@@ -20,7 +21,12 @@ import syncplay
 from syncplay import constants, torbox
 from syncplay.messages import getMessage
 from syncplay.protocols import SyncServerProtocol
-from syncplay.utils import RoomPasswordProvider, NotControlledRoom, RandomStringGenerator, meetsMinVersion, playlistIsValid, truncateText, getListAsMultilineString, convertMultilineStringToList
+from syncplay.utils import RoomPasswordProvider, NotControlledRoom, RandomStringGenerator, meetsMinVersion, playlistIsValid, sameFilename, truncateText, getListAsMultilineString, convertMultilineStringToList
+
+
+def matchesPlaylistFile(filename, item):
+    return bool(filename and (sameFilename(filename, item) or filename == truncateText(item, constants.MAX_FILENAME_LENGTH)))
+
 
 class SyncFactory(Factory):
     def __init__(self, port='', password='', motdFilePath=None, roomsDbFile=None, permanentRoomsFile=None, isolateRooms=False, salt=None,
@@ -98,6 +104,7 @@ class SyncFactory(Factory):
         features["chat"] = not self.disableChat
         features["emojiReactions"] = not self.disableChat
         features["torbox"] = self.torboxProxy is not None
+        features["playlistQueue"] = True
         features["maxChatMessageLength"] = self.maxChatMessageLength
         features["maxUsernameLength"] = self.maxUsernameLength
         features["maxRoomNameLength"] = constants.MAX_ROOM_NAME_LENGTH
@@ -137,6 +144,7 @@ class SyncFactory(Factory):
         roomName = truncateText(roomName, constants.MAX_ROOM_NAME_LENGTH)
         oldRoom = watcher.getRoom()
         if oldRoom and oldRoom.getName() != roomName:
+            self.removeWatcherPlaylistItems(watcher)
             watcher.torboxSources.clear()
             if self.torboxProxy:
                 self.torboxProxy.revoke(watcher)
@@ -147,9 +155,8 @@ class SyncFactory(Factory):
             self.sendRoomSwitchMessage(watcher)
 
         room = watcher.getRoom()
-        roomSetByName = room.getSetBy().getName() if room.getSetBy() else None
-        watcher.setPlaylist(roomSetByName, room.getPlaylist())
-        watcher.setPlaylistIndex(roomSetByName, room.getPlaylistIndex())
+        if not asJoin or not watcher.supportsFeature("playlistQueue"):
+            self.sendPlaylistQueue(watcher)
         if RoomPasswordProvider.isControlledRoom(roomName):
             for controller in room.getControllers():
                 watcher.sendControlledRoomAuthStatus(True, controller, roomName)
@@ -166,6 +173,7 @@ class SyncFactory(Factory):
         if watcher and self.torboxProxy:
             self.torboxProxy.revoke(watcher)
         if watcher and watcher.getRoom():
+            self.removeWatcherPlaylistItems(watcher)
             self.sendLeftMessage(watcher)
             self._roomManager.removeWatcher(watcher)
             if self.roomsDbFile:
@@ -185,9 +193,8 @@ class SyncFactory(Factory):
             self._roomManager.broadcast(watcher, l)
 
     def sendFileUpdate(self, watcher):
-        if watcher.getFile():
-            l = lambda w: w.sendSetting(watcher.getName(), watcher.getRoom(), watcher.getFile(), None)
-            self._roomManager.broadcast(watcher, l)
+        file = watcher.getFile()
+        self._roomManager.broadcast(watcher, lambda w: w.sendSetting(watcher.getName(), watcher.getRoom(), file or {}, None))
 
     def forcePositionUpdate(self, watcher, doSeek, watcherPauseState):
         room = watcher.getRoom()
@@ -254,12 +261,82 @@ class SyncFactory(Factory):
 
     def setPlaylist(self, watcher, files):
         room = watcher.getRoom()
-        if room.canControl(watcher) and playlistIsValid(files):
-            watcher.getRoom().setPlaylist(files, watcher)
-            self._roomManager.broadcastRoom(watcher, lambda w: w.setPlaylist(watcher.getName(), files))
+        if (not room.canControl(watcher) or not isinstance(files, list)
+                or not all(isinstance(item, str) for item in files)
+                or len(set(files)) != len(files) or not playlistIsValid(files)):
+            self.sendPlaylistQueue(watcher)
+            return
+        removed = set(room.getPlaylist()).difference(files)
+        if any(room.playlistOwners.get(item, watcher) is not watcher for item in removed):
+            self.sendPlaylistQueue(watcher)
+            return
+        self.updatePlaylistQueue(watcher, files)
+
+    def removeWatcherPlaylistItems(self, watcher):
+        room = watcher.getRoom()
+        files = [item for item in room.getPlaylist() if room.playlistOwners.get(item) is not watcher]
+        if files != room.getPlaylist():
+            self.updatePlaylistQueue(watcher, files)
+
+    def removePlaylistItem(self, watcher, item):
+        if isinstance(item, str):
+            files = watcher.getRoom().getPlaylist()
+            if item in files:
+                self.setPlaylist(watcher, [entry for entry in files if entry != item])
+
+    def updatePlaylistQueue(self, watcher, files, finished=False):
+        room = watcher.getRoom()
+        previous = room.getPlaylist()
+        index = room.getPlaylistIndex()
+        active = room.getPlaylistItem()
+        if active in files:
+            nextIndex = files.index(active)
         else:
-            watcher.setPlaylist(room.getName(), room.getPlaylist())
-            watcher.setPlaylistIndex(room.getName(), room.getPlaylistIndex())
+            successors = previous[index + 1:] if active is not None else []
+            nextItem = next((item for item in successors if item in files), files[0] if files and not finished else None)
+            nextIndex = files.index(nextItem) if nextItem is not None else None
+        owners = room.playlistOwners
+        room.playlistOwners = {item: owners[item] if item in owners else watcher
+                               for item in files if item in owners or item not in previous}
+        Room.setPlaylist(room, files, watcher)
+        Room.setPlaylistIndex(room, nextIndex, watcher)
+        self.publishPlaylistQueue(watcher, reset=active != room.getPlaylistItem())
+
+    def sendPlaylistQueue(self, receiver, username=None, reset=False):
+        room = receiver.getRoom()
+        index = room.getPlaylistIndex()
+        if receiver.supportsFeature("playlistQueue"):
+            queue = {"index": index, "revision": room.playlistRevision, "reset": reset,
+                     "position": room.getPosition(), "paused": room.isPaused()}
+            queue["removable"] = [i for i, item in enumerate(room.getPlaylist())
+                                  if room.canControl(receiver) and room.playlistOwners.get(item, receiver) is receiver]
+            receiver._connector.setPlaylist(username, room.getPlaylist(), queue)
+        else:
+            if username is None and room.getSetBy():
+                username = room.getSetBy().getName()
+            receiver.setPlaylist(username, room.getPlaylist())
+            receiver.setPlaylistIndex(username, index)
+
+    def publishPlaylistQueue(self, watcher, reset):
+        room = watcher.getRoom()
+        if reset:
+            room.playlistRevision = secrets.token_hex(8)
+            Room.setPaused(room, Room.STATE_PAUSED, watcher)
+            Room.setPosition(room, 0, watcher)
+        self._roomManager.broadcastRoom(watcher, lambda receiver: self.sendPlaylistQueue(receiver, watcher.getName(), reset))
+
+    def playlistEnded(self, watcher, payload):
+        room = watcher.getRoom()
+        if not isinstance(payload, dict) or not room or not watcher.supportsFeature("playlistQueue") or not room.canControl(watcher):
+            return
+        active = room.getPlaylistItem()
+        filename = (watcher.getFile() or {}).get("name")
+        if (active is None or not filename or payload.get("revision") != room.playlistRevision
+                or payload.get("item") != active or not matchesPlaylistFile(filename, active)):
+            return
+        index = room.getPlaylistIndex()
+        files = room.getPlaylist()
+        self.updatePlaylistQueue(watcher, files[:index] + files[index + 1:], finished=True)
 
     def requestTorbox(self, watcher, payload):
         if not isinstance(payload, dict):
@@ -276,7 +353,8 @@ class SyncFactory(Factory):
         if not self.torboxProxy or not room or room.getName() != self.torboxRoom:
             reply({"error": "TorBox indisponível nesta sala."})
             return
-        if watcher.torboxBusy or self.torboxRequests >= 4:
+        resolving = action == "resolve"
+        if (watcher.torboxResolving if resolving else watcher.torboxBusy or self.torboxRequests >= 4):
             reply({"error": "TorBox ocupado. Tente novamente em instantes."})
             return
         if action == "add":
@@ -289,8 +367,11 @@ class SyncFactory(Factory):
             return
 
         def finished(result):
-            self.torboxRequests -= 1
-            watcher.torboxBusy = False
+            if resolving:
+                watcher.torboxResolving = False
+            else:
+                self.torboxRequests -= 1
+                watcher.torboxBusy = False
             if watcher.getRoom() is not room or watcher not in room.getWatchers():
                 return
             if action == "sources" and "sources" in result:
@@ -318,17 +399,21 @@ class SyncFactory(Factory):
             message = str(failure.value) if failure.check(torbox.TorBoxError) else "O TorBox não respondeu. Tente de novo."
             finished({"error": message})
 
-        watcher.torboxBusy = True
-        self.torboxRequests += 1
+        if resolving:
+            watcher.torboxResolving = True
+        else:
+            watcher.torboxBusy = True
+            self.torboxRequests += 1
         threads.deferToThread(torbox.request, room.getName(), action, payload).addCallbacks(finished, failed)
 
     def setPlaylistIndex(self, watcher, index):
         room = watcher.getRoom()
-        if room.canControl(watcher):
-            watcher.getRoom().setPlaylistIndex(index, watcher)
-            self._roomManager.broadcastRoom(watcher, lambda w: w.setPlaylistIndex(watcher.getName(), index))
+        if room.canControl(watcher) and type(index) is int and 0 <= index < len(room.getPlaylist()):
+            changed = index != room.getPlaylistIndex()
+            room.setPlaylistIndex(index, watcher)
+            self.publishPlaylistQueue(watcher, reset=changed)
         else:
-            watcher.setPlaylistIndex(room.getName(), room.getPlaylistIndex())
+            self.sendPlaylistQueue(watcher)
 
     def _allowTLSconnections(self, path):
         try:
@@ -625,7 +710,9 @@ class Room(object):
         self._playState = self.STATE_PAUSED
         self._setBy = None
         self._playlist = []
+        self.playlistOwners = {}
         self._playlistIndex = None
+        self.playlistRevision = secrets.token_hex(8)
         self._lastUpdate = time.time()
         self._lastSavedUpdate = 0
         self._position = 0
@@ -669,7 +756,7 @@ class Room(object):
         name, playlist, playlistindex, position, lastupdate = room
         self._name = name
         self._playlist = convertMultilineStringToList(playlist)
-        self._playlistIndex = playlistindex
+        self._playlistIndex = playlistindex if type(playlistindex) is int and 0 <= playlistindex < len(self._playlist) else None
         self._position = position
         self._lastSavedUpdate = lastupdate
 
@@ -679,12 +766,17 @@ class Room(object):
     def getPosition(self):
         age = time.time() - self._lastUpdate
         if self._watchers and age > 1:
-            watcher = min(self._watchers.values())
-            self._setBy = watcher
-            self._position = watcher.getPosition()
-            self._lastSavedUpdate = self._lastUpdate = time.time()
-            return self._position
-        elif self._position is not None:
+            active = self.getPlaylistItem()
+            eligible = [w for w in self._watchers.values()
+                        if not active or matchesPlaylistFile((w.getFile() or {}).get("name"), active)]
+            if eligible:
+                watcher = min(eligible)
+                if watcher.getPosition() is not None:
+                    self._setBy = watcher
+                    self._position = watcher.getPosition()
+                    self._lastSavedUpdate = self._lastUpdate = time.time()
+                    return self._position
+        if self._position is not None:
             return self._position + (age if self._playState == self.STATE_PLAYING else 0)
         else:
             return 0
@@ -696,6 +788,7 @@ class Room(object):
 
     def setPosition(self, position, setBy=None):
         self._position = position
+        self._lastUpdate = time.time()
         for watcher in self._watchers.values():
             watcher.setPosition(position)
             self._setBy = setBy
@@ -747,6 +840,11 @@ class Room(object):
 
     def getPlaylist(self):
         return self._playlist
+
+    def getPlaylistItem(self):
+        index = self._playlistIndex
+        if index is not None and 0 <= index < len(self._playlist):
+            return self._playlist[index]
 
     def getPlaylistIndex(self):
         return self._playlistIndex
@@ -816,6 +914,7 @@ class Watcher(object):
         self._lastUpdatedOn = time.time()
         self.lastReaction = float("-inf")
         self.torboxBusy = False
+        self.torboxResolving = False
         self.torboxSources = set()
         self.torboxTicket = None
         self._sendStateTimer = None
@@ -825,7 +924,7 @@ class Watcher(object):
     def setFile(self, file_):
         if file_ and "name" in file_:
             file_["name"] = truncateText(file_["name"], constants.MAX_FILENAME_LENGTH)
-        self._file = file_
+        self._file = file_ or None
         self._server.sendFileUpdate(self)
 
     def setRoom(self, room):
@@ -963,8 +1062,12 @@ class Watcher(object):
         return position
 
     def updateState(self, position, paused, doSeek, messageAge):
-        pauseChanged = self.__hasPauseChanged(paused)
         self._lastUpdatedOn = time.time()
+        active = self.getRoom().getPlaylistItem()
+        filename = (self.getFile() or {}).get("name")
+        if active and self.supportsFeature("playlistQueue") and not matchesPlaylistFile(filename, active):
+            return
+        pauseChanged = self.__hasPauseChanged(paused)
         if pauseChanged:
             self.getRoom().setPaused(Room.STATE_PAUSED if paused else Room.STATE_PLAYING, self)
         if position is not None:

@@ -272,7 +272,7 @@ class MpvPlayer(BasePlayer):
             return self._position
 
     def eofDetected(self):
-        self._client.eofReportedByPlayer()
+        self.reactor.callFromThread(self._client.eofReportedByPlayer, self._filepath)
 
     def _storePosition(self, value):
         if value is None:
@@ -431,6 +431,10 @@ class MpvPlayer(BasePlayer):
     def _loadFile(self, filePath):
         self._clearFileLoaded()
         self._listener.sendLine(['loadfile', filePath], notReadyAfterThis=True)
+
+    def closeFile(self):
+        self._clearFileLoaded()
+        self._listener.sendLine(["stop"])
 
     def setFeatures(self, featureList):
         self._sendMpvOptions()
