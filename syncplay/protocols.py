@@ -74,6 +74,9 @@ class JSONCommandProtocol(LineReceiver):
 
 @implementer(IHandshakeListener)
 class SyncClientProtocol(JSONCommandProtocol):
+    # A TorBox response can contain an entire season or many cached releases.
+    MAX_LENGTH = 1024 * 1024
+
     def __init__(self, client):
         self._client = client
         self.clientIgnoringOnTheFly = 0
@@ -216,11 +219,17 @@ class SyncClientProtocol(JSONCommandProtocol):
                     resetPosition = False
                 self._client.playlist.changeToPlaylistIndex(values['index'], user, resetPosition=resetPosition)
             elif command == "playlistChange":
-                self._client.playlist.changePlaylist(values['files'], values['user'])
+                if "queue" in values:
+                    self.hadFirstPlaylistIndex = True
+                    self._client.playlist.applyServerQueue(values["files"], values["user"], values["queue"])
+                else:
+                    self._client.playlist.changePlaylist(values['files'], values['user'])
             elif command == "features":
                 self._client.setUserFeatures(values["username"], values['features'])
             elif command == "emojiReaction":
                 self._client.showReaction(values)
+            elif command == "torboxResult":
+                self._client.handleTorboxResult(values)
 
     def sendFeaturesUpdate(self, features):
         self.sendSet({"features": features})
@@ -560,6 +569,8 @@ class SyncServerProtocol(JSONCommandProtocol):
             self._factory.addWatcher(self, username, roomName)
             self._logged = True
             self.sendHello(version)
+            if self._watcher.supportsFeature("playlistQueue"):
+                self._factory.sendPlaylistQueue(self._watcher)
 
     def persistentRoomWarning(self, clientFeatures, serverFeatures):
         serverPersistentRooms = serverFeatures["persistentRooms"]
@@ -623,6 +634,12 @@ class SyncServerProtocol(JSONCommandProtocol):
                 self._watcher.setFeatures(set_[1])
             elif command == "emojiReaction":
                 self._factory.sendReaction(self._watcher, set_[1])
+            elif command == "torbox" and self._logged:
+                self._factory.requestTorbox(self._watcher, set_[1])
+            elif command == "playlistEnded" and self._logged:
+                self._factory.playlistEnded(self._watcher, set_[1])
+            elif command == "playlistRemove" and self._logged:
+                self._factory.removePlaylistItem(self._watcher, set_[1])
 
     def sendSet(self, setting):
         self.sendMessage({"Set": setting})
@@ -663,13 +680,11 @@ class SyncServerProtocol(JSONCommandProtocol):
                 }
             })
 
-    def setPlaylist(self, username, files):
-        self.sendSet({
-            "playlistChange": {
-                "user": username,
-                "files": files
-            }
-        })
+    def setPlaylist(self, username, files, queue=None):
+        playlist = {"user": username, "files": files}
+        if queue is not None:
+            playlist["queue"] = queue
+        self.sendSet({"playlistChange": playlist})
 
     def setPlaylistIndex(self, username, index):
         self.sendSet({
@@ -683,7 +698,7 @@ class SyncServerProtocol(JSONCommandProtocol):
         room = {"name": room.getName()}
         user = {username: {}}
         user[username]["room"] = room
-        if file_:
+        if file_ is not None:
             user[username]["file"] = file_
         if event:
             user[username]["event"] = event

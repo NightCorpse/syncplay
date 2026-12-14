@@ -16,6 +16,7 @@ from syncplay import utils, constants, version, revision, release_number
 from syncplay.messages import getMessage
 from syncplay.players.mpv import MpvPlayer
 from syncplay.ui.consoleUI import ConsoleUI
+from syncplay.ui.TorboxDialog import TorboxDialog
 from syncplay.utils import resourcespath
 from syncplay.utils import isLinux, isWindows, isMacOS
 from syncplay.utils import formatTime, sameFilename, sameFilesize, sameFileduration, RoomPasswordProvider, formatSize, isURL
@@ -267,10 +268,28 @@ class MainWindow(QtWidgets.QMainWindow):
             self.playlist.forceUpdate()
 
     class PlaylistItemDelegate(QtWidgets.QStyledItemDelegate):
+        @staticmethod
+        def removeButtonRect(rect):
+            return QtCore.QRect(rect.right() - 23, rect.top(), 24, rect.height())
+
+        def displayText(self, value, locale):
+            title = utils.torboxTitle(value)
+            return f"[TorBox] {title}" if title else super().displayText(value, locale)
+
         def paint(self, itemQPainter, optionQStyleOptionViewItem, indexQModelIndex):
             itemQPainter.save()
+            optionQStyleOptionViewItem = QtWidgets.QStyleOptionViewItem(optionQStyleOptionViewItem)
+            rowRect = QtCore.QRect(optionQStyleOptionViewItem.rect)
             currentQAbstractItemModel = indexQModelIndex.model()
             currentlyPlayingFile = currentQAbstractItemModel.data(indexQModelIndex, Qt.UserRole + constants.PLAYLISTITEM_CURRENTLYPLAYING_ROLE)
+            removable = indexQModelIndex.data(Qt.UserRole + constants.PLAYLISTITEM_REMOVABLE_ROLE)
+            if currentlyPlayingFile:
+                itemQPainter.fillRect(rowRect, QtGui.QColor("#164637"))
+                optionQStyleOptionViewItem.palette.setColor(QtGui.QPalette.Text, QtGui.QColor("#e4f9ef"))
+                optionQStyleOptionViewItem.palette.setColor(QtGui.QPalette.HighlightedText, QtGui.QColor("#e4f9ef"))
+                optionQStyleOptionViewItem.palette.setColor(QtGui.QPalette.Highlight, QtGui.QColor("#17624d"))
+            if removable:
+                optionQStyleOptionViewItem.rect.setRight(rowRect.right() - 24)
             if currentlyPlayingFile:
                 currentlyplayingIconQPixmap = QtGui.QPixmap(resourcespath + "bullet_right_grey.png")
                 midY = int((optionQStyleOptionViewItem.rect.y() + optionQStyleOptionViewItem.rect.bottomLeft().y()) / 2)
@@ -281,6 +300,13 @@ class MainWindow(QtWidgets.QMainWindow):
                 optionQStyleOptionViewItem.rect.setX(optionQStyleOptionViewItem.rect.x()+10)
 
             QtWidgets.QStyledItemDelegate.paint(self, itemQPainter, optionQStyleOptionViewItem, indexQModelIndex)
+            if removable:
+                rect = self.removeButtonRect(rowRect)
+                center = rect.center()
+                itemQPainter.setRenderHint(QtGui.QPainter.Antialiasing)
+                itemQPainter.setPen(QtGui.QPen(QtGui.QColor("#ef817e"), 1.6))
+                itemQPainter.drawLine(center + QPoint(-3, -3), center + QPoint(3, 3))
+                itemQPainter.drawLine(center + QPoint(-3, 3), center + QPoint(3, -3))
 
             lineAbove = False
             lineBelow = False
@@ -350,6 +376,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
         def updatePlaylistIndexIcon(self):
             playlistItems = [self.item(i).text() for i in range(self.count())]
+            client = self.selfWindow._syncplayClient
             if constants.SHOW_PLAYLIST_SKIP_WARNINGS:
                 playlistSkipWarnings = self.selfWindow._syncplayClient.watched.getPlaylistSkipWarnings(playlistItems)
             else:
@@ -387,6 +414,11 @@ class MainWindow(QtWidgets.QMainWindow):
                     else:
                         self.item(item).setForeground(QtGui.QBrush(QtGui.QColor(constants.STYLE_DIFFERENTITEM_COLOR)))
                         self.item(item).setBackground(QtGui.QBrush(self.selfWindow.palette().color(QtGui.QPalette.Base)))
+                self.item(item).setData(Qt.UserRole + constants.PLAYLISTITEM_REMOVABLE_ROLE,
+                                        bool(client and client.playlist.canRemoveQueueItem(itemFilename)))
+                if isPlayingFilename:
+                    self.item(item).setBackground(QtGui.QBrush(QtGui.QColor("#164637")))
+                    self.item(item).setForeground(QtGui.QBrush(QtGui.QColor("#e4f9ef")))
 
                 tooltip = self._getPlaylistItemTooltip(item, itemFilename, playlistSkipWarnings, playlistOrderWarnings)
                 self.item(item).setToolTip(tooltip or "")
@@ -498,8 +530,22 @@ class MainWindow(QtWidgets.QMainWindow):
             self.updatePlaylistIndexIcon()
 
         def remove_selected_items(self):
+            client = self.selfWindow._syncplayClient
+            if client and client.playlist.queueRemovable is not None:
+                for item in self.selectedItems():
+                    client.removeQueueItem(item.text())
+                return
             for item in self.selectedItems():
                 self.takeItem(self.row(item))
+
+        def mousePressEvent(self, event):
+            item = self.itemAt(event.pos())
+            if (event.button() == Qt.LeftButton and item
+                    and item.data(Qt.UserRole + constants.PLAYLISTITEM_REMOVABLE_ROLE)
+                    and MainWindow.PlaylistItemDelegate.removeButtonRect(self.visualItemRect(item)).contains(event.pos())):
+                self.selfWindow._syncplayClient.removeQueueItem(item.text())
+                return
+            super().mousePressEvent(event)
 
         def dragEnterEvent(self, event):
             data = event.mimeData()
@@ -611,7 +657,14 @@ class MainWindow(QtWidgets.QMainWindow):
             self.chatInput.setReadOnly(True)
         if not featureList["sharedPlaylists"]:
             self.playlistGroup.setEnabled(False)
+        self.torboxButton.setEnabled(bool(featureList.get("torbox")))
         self.chatInput.setMaxLength(constants.MAX_CHAT_MESSAGE_LENGTH)
+
+    @needsClient
+    def openTorboxDialog(self):
+        if self.torboxDialog is None:
+            self.torboxDialog = TorboxDialog(self, self._syncplayClient)
+        self.torboxDialog.exec_()
 
     def setSSLMode(self, sslMode, sslInformation):
         self.sslMode = sslMode
@@ -743,8 +796,10 @@ class MainWindow(QtWidgets.QMainWindow):
                     filename = user.file['name']
                     if isURL(filename):
                         mediaTitle = user.file.get("mediaTitle") if user is currentUser else None
-                        filename = mediaTitle or urllib.parse.unquote(filename)
+                        filename = utils.torboxTitle(filename) or mediaTitle or urllib.parse.unquote(filename)
                     filenameitem = QtGui.QStandardItem(filename)
+                    if utils.torboxTitle(user.file['name']):
+                        filenameitem.setData(user.file['name'], Qt.UserRole + constants.FILEITEM_STREAM_ROLE)
                     fileSwitchState = self.getFileSwitchState(user.file['name']) if room == currentUser.room else None
                     if fileSwitchState != constants.FILEITEM_SWITCH_NO_SWITCH:
                         filenameTooltip = getMessage("switch-to-file-tooltip").format(filename)
@@ -887,7 +942,11 @@ class MainWindow(QtWidgets.QMainWindow):
             firstFile = item.sibling(item.row(), 0).data()
             pathFound = self._syncplayClient.fileSwitch.findFilepath(firstFile) if not isURL(firstFile) else None
             if self._syncplayClient.userlist.currentUser.file is None or firstFile != self._syncplayClient.userlist.currentUser.file["name"]:
-                if isURL(firstFile):
+                if self._syncplayClient.serverFeatures.get("playlistQueue"):
+                    icon = "world_go.png" if isURL(firstFile) else "film_go.png"
+                    label = "openstreamurl-menu-label" if isURL(firstFile) else "openmedia-menu-label"
+                    menu.addAction(QtGui.QPixmap(resourcespath + icon), getMessage(label), lambda: self.playlistItemClicked(item))
+                elif isURL(firstFile):
                     menu.addAction(QtGui.QPixmap(resourcespath + "world_go.png"), getMessage("openstreamurl-menu-label"), lambda: self.openFile(firstFile, resetPosition=True, fromUser=True))
                 elif pathFound:
                         menu.addAction(QtGui.QPixmap(resourcespath + "film_go.png"), getMessage("openmedia-menu-label"), lambda: self.openFile(pathFound, resetPosition=True, fromUser=True))
@@ -914,7 +973,9 @@ class MainWindow(QtWidgets.QMainWindow):
                 domain = utils.getDomainFromURL(firstFile)
                 if domain:
                     menu.addAction(QtGui.QPixmap(resourcespath + "shield_add.png"), getMessage("addtrusteddomain-menu-label").format(domain), lambda: self.addTrustedDomain(domain))
-            menu.addAction(QtGui.QPixmap(resourcespath + "delete.png"), getMessage("removefromplaylist-menu-label"), lambda: self.deleteSelectedPlaylistItems())
+            client = self._syncplayClient
+            if client.playlist.queueRemovable is None or any(client.playlist.canRemoveQueueItem(self.playlist.item(row).text()) for row in selectedRows):
+                menu.addAction(QtGui.QPixmap(resourcespath + "delete.png"), getMessage("removefromplaylist-menu-label"), lambda: self.deleteSelectedPlaylistItems())
             menu.addSeparator()
         menu.addAction(QtGui.QPixmap(resourcespath + "arrow_switch.png"), getMessage("shuffleremainingplaylist-menu-label"), lambda: self.shuffleRemainingPlaylist())
         menu.addAction(QtGui.QPixmap(resourcespath + "arrow_switch.png"), getMessage("shuffleentireplaylist-menu-label"), lambda: self.shuffleEntirePlaylist())
@@ -955,6 +1016,7 @@ class MainWindow(QtWidgets.QMainWindow):
             addUsersStreamToPlaylistLabelText = getMessage("addotherusersstreamstoplaylist-menu-label").format(shortUsername)
 
         filename = item.sibling(item.row(), 3).data()
+        stream = item.sibling(item.row(), 3).data(Qt.UserRole + constants.FILEITEM_STREAM_ROLE)
         isUserRow = item.parent().row() != -1
         while item.parent().row() != -1:
             item = item.parent()
@@ -1037,6 +1099,11 @@ class MainWindow(QtWidgets.QMainWindow):
         filename = item.data()
         if self._isTryingToChangeToCurrentFile(filename):
             return
+        if self._syncplayClient.serverFeatures.get("playlistQueue"):
+            files = self.getPlaylistState()
+            if filename in files:
+                self._syncplayClient.changeToPlaylistIndex(files.index(filename))
+            return
         if isURL(filename):
             self._syncplayClient.openFile(filename, resetPosition=True)
         else:
@@ -1062,6 +1129,7 @@ class MainWindow(QtWidgets.QMainWindow):
         if roomToJoin != self._syncplayClient.getRoom():
             self.joinRoom(item.sibling(item.row(), 0).data())
         elif username and filename and username != self._syncplayClient.userlist.currentUser.username:
+            filename = stream or filename
             if self._isTryingToChangeToCurrentFile(filename):
                 return
             if isURL(filename):
@@ -1700,7 +1768,11 @@ class MainWindow(QtWidgets.QMainWindow):
         self.addPlaybackLayout(window)
 
         window.playlistGroup = self.PlaylistGroupBox(getMessage("sharedplaylist-label"))
-        window.playlistLayout = QtWidgets.QHBoxLayout()
+        window.playlistLayout = QtWidgets.QVBoxLayout()
+        window.torboxButton = QtWidgets.QPushButton(QtGui.QIcon(resourcespath + "torbox.png"), "TorBox")
+        window.torboxButton.setEnabled(False)
+        window.torboxButton.clicked.connect(self.openTorboxDialog)
+        window.playlistLayout.addWidget(window.torboxButton, alignment=Qt.AlignLeft)
         window.playlistGroup.setSizePolicy(QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Preferred)
         window.playlistGroup.setAcceptDrops(True)
         window.playlist = self.PlaylistWidget()
@@ -2223,6 +2295,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.publicServerList = []
         self.lastCheckedForUpdates = None
         self._syncplayClient = None
+        self.torboxDialog = None
         self.folderSearchEnabled = True
         self.hideEmptyRooms = False
         self.QtGui = QtGui
