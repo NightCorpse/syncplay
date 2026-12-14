@@ -58,17 +58,6 @@ class ConfigDialog(QtWidgets.QDialog):
 
     closed = Signal()
 
-    def automaticUpdatePromptCheck(self):
-        if self.automaticupdatesCheckbox.checkState() == Qt.PartiallyChecked:
-            reply = QtWidgets.QMessageBox.question(
-                self, "Syncplay",
-                getMessage("promptforupdate-label"),
-                QtWidgets.QMessageBox.StandardButton.Yes | QtWidgets.QMessageBox.StandardButton.No)
-            if reply == QtWidgets.QMessageBox.Yes:
-                self.automaticupdatesCheckbox.setChecked(True)
-            else:
-                self.automaticupdatesCheckbox.setChecked(False)
-
     def moreToggled(self):
         self.setSizePolicy(QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Minimum)
         if self.moreToggling is False:
@@ -304,8 +293,6 @@ class ConfigDialog(QtWidgets.QDialog):
             return
         self.usernameTextbox.setText(username)
         self.config['noStore'] = not storeConfiguration
-        if storeConfiguration:
-            self.automaticUpdatePromptCheck()
         self.loadLastUpdateCheckDate()
 
         self.config["perPlayerArguments"] = self.perPlayerArgs
@@ -738,26 +725,7 @@ class ConfigDialog(QtWidgets.QDialog):
         self.coreSettingsLayout.addWidget(self.filesizeprivacySendHashedOption, 4, 2, Qt.AlignLeft)
         self.coreSettingsLayout.addWidget(self.filesizeprivacyDontSendOption, 4, 3, Qt.AlignLeft)
 
-        ## Syncplay internals
-
-        self.internalSettingsGroup = QtWidgets.QGroupBox(getMessage("syncplay-internals-title"))
-        self.internalSettingsLayout = QtWidgets.QVBoxLayout()
-        self.internalSettingsGroup.setLayout(self.internalSettingsLayout)
-
-        self.alwaysshowCheckbox = QCheckBox(getMessage("forceguiprompt-label"))
-        self.alwaysshowCheckbox.setObjectName(constants.INVERTED_STATE_MARKER + "forceGuiPrompt")
-        self.internalSettingsLayout.addWidget(self.alwaysshowCheckbox)
-
-        self.automaticupdatesCheckbox = QCheckBox(getMessage("checkforupdatesautomatically-label"))
-        self.automaticupdatesCheckbox.setObjectName("checkForUpdatesAutomatically")
-        self.internalSettingsLayout.addWidget(self.automaticupdatesCheckbox)
-
-        self.autosaveJoinsToListCheckbox = QCheckBox(getMessage("autosavejoinstolist-label"))
-        self.autosaveJoinsToListCheckbox.setObjectName("autosaveJoinsToList")
-        self.internalSettingsLayout.addWidget(self.autosaveJoinsToListCheckbox)
-
         self.miscLayout.addWidget(self.coreSettingsGroup)
-        self.miscLayout.addWidget(self.internalSettingsGroup)
         self.miscLayout.setAlignment(Qt.AlignTop)
         self.stackedLayout.addWidget(self.miscFrame)
 
@@ -1115,12 +1083,10 @@ class ConfigDialog(QtWidgets.QDialog):
         else:
             self.bottomCheckboxFrame.setContentsMargins(0, 0, 0, 0)
         self.bottomCheckboxLayout = QtWidgets.QGridLayout()
-        self.alwaysshowCheckbox = QCheckBox(getMessage("forceguiprompt-label"))
 
         self.enableplaylistsCheckbox = QCheckBox(getMessage("sharedplaylistenabled-label"))
         self.bottomCheckboxLayout.addWidget(self.showmoreCheckbox)
         self.bottomCheckboxLayout.addWidget(self.enableplaylistsCheckbox, 0, 2, Qt.AlignRight)
-        self.alwaysshowCheckbox.setObjectName(constants.INVERTED_STATE_MARKER + "forceGuiPrompt")
         self.enableplaylistsCheckbox.setObjectName("sharedPlaylistEnabled")
         self.bottomCheckboxFrame.setLayout(self.bottomCheckboxLayout)
 

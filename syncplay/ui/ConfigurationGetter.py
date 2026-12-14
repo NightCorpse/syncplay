@@ -39,7 +39,7 @@ class ConfigurationGetter(object):
             "loopAtEndOfPlaylist": False,
             "loopSingleFiles": False,
             "onlySwitchToTrustedDomains": True,
-            "autosaveJoinsToList": True,
+            "autosaveJoinsToList": False,
             "trustedDomains": constants.DEFAULT_TRUSTED_DOMAINS,
             "file": None,
             "playerArgs": [],
@@ -57,7 +57,7 @@ class ConfigurationGetter(object):
             "folderSearchWarningThreshold": constants.FOLDER_SEARCH_WARNING_THRESHOLD,
             "filenamePrivacyMode": constants.PRIVACY_SENDRAW_MODE,
             "filesizePrivacyMode": constants.PRIVACY_SENDRAW_MODE,
-            "pauseOnLeave": False,
+            "pauseOnLeave": True,
             "readyAtStart": False,
             "unpauseAction": constants.UNPAUSE_IFOTHERSREADY_MODE,
             "autoplayInitialState": None,
@@ -65,7 +65,7 @@ class ConfigurationGetter(object):
             "autoplayRequireSameFilenames": True,
             "clearGUIData": False,
             "language": "",
-            "checkForUpdatesAutomatically": None,
+            "checkForUpdatesAutomatically": False,
             "lastCheckedForUpdates": "",
             "resetConfig": False,
             "watchedSubfolder": "Watched",
@@ -213,7 +213,7 @@ class ConfigurationGetter(object):
                 "folderSearchFirstFileTimeout", "folderSearchTimeout", "folderSearchDoubleCheckInterval", "folderSearchWarningThreshold",
                 "slowOnDesync", "rewindOnDesync",
                 "fastforwardOnDesync", "dontSlowDownWithMe",
-                "forceGuiPrompt", "filenamePrivacyMode",
+                "filenamePrivacyMode",
                 "filesizePrivacyMode", "unpauseAction",
                 "pauseOnLeave", "readyAtStart", "autoplayMinUsers",
                 "autoplayInitialState", "mediaSearchDirectories",
@@ -224,7 +224,6 @@ class ConfigurationGetter(object):
                 "autoplayRequireSameFilenames",
                 "onlySwitchToTrustedDomains", "trustedDomains", "publicServers"],
             "gui": [
-                "autosaveJoinsToList",
                 "showOSD", "showOSDWarnings", "showSlowdownOSD",
                 "showDifferentRoomOSD", "showSameRoomOSD",
                 "showNonControllerOSD", "showDurationNotification",
@@ -242,20 +241,18 @@ class ConfigurationGetter(object):
                 "notificationTimeout", "alertTimeout",
                 "chatTimeout", "chatOutputEnabled"],
             "general": [
-                "language", "checkForUpdatesAutomatically",
+                "language",
                 "lastCheckedForUpdates"]
         }
 
     def _validateArguments(self):
         if self._config['resetConfig']:
             language = self._config['language']
-            checkForUpdatesAutomatically = self._config['checkForUpdatesAutomatically']
             playerPath = self._config["playerPath"]
             self._config = self._defaultConfig.copy()
             self._config["playerPath"] = playerPath
             self._config["playerClass"] = MpvPlayer
             self._config['language'] = language
-            self._config['checkForUpdatesAutomatically'] = checkForUpdatesAutomatically
             raise InvalidConfigValue("*" + getMessage("config-cleared-notification"))
 
         if not isValidLanguage(self._config['language']):
@@ -587,7 +584,7 @@ class ConfigurationGetter(object):
         # Arguments not validated yet - booleans are still text values
         if self._config['language']:
             setLanguage(self._config['language'])
-        if (self._config['forceGuiPrompt'] == "True" or not self._config['file']) and not self._config['noGui'] and not utils.isWindowsConsole():
+        if (self._config['forceGuiPrompt'] or not self._config['file']) and not self._config['noGui'] and not utils.isWindowsConsole():
             self._forceGuiPrompt()
         self._checkConfig()
         self._config['configPath'] = iniPath
