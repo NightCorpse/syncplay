@@ -1248,6 +1248,11 @@ class MainWindow(QtWidgets.QMainWindow):
     def exitSyncplay(self):
         self._syncplayClient.stop()
 
+    @needsClient
+    def returnToSetup(self):
+        self.returningToSetup = True
+        self.close()
+
     def closeEvent(self, event):
         self.exitSyncplay()
         self.saveSettings()
@@ -2002,6 +2007,13 @@ class MainWindow(QtWidgets.QMainWindow):
         window.menuBar.addMenu(window.helpMenu)
         window.mainLayout.setMenuBar(window.menuBar)
 
+        backButton = QtWidgets.QToolButton(window)
+        backButton.setText(getMessage("return-to-setup-label"))
+        backButton.setIcon(self.style().standardIcon(QtWidgets.QStyle.SP_ArrowBack))
+        backButton.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        backButton.clicked.connect(self.returnToSetup)
+        window.mainLayout.insertWidget(0, backButton, 0, Qt.AlignLeft)
+
     @needsClient
     def openSSLDetails(self):
         sslDetailsBox = CertificateDialog(self.getSSLInformation())
@@ -2295,6 +2307,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.publicServerList = []
         self.lastCheckedForUpdates = None
         self._syncplayClient = None
+        self.returningToSetup = False
         self.torboxDialog = None
         self.folderSearchEnabled = True
         self.hideEmptyRooms = False

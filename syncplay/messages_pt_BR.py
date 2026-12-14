@@ -336,6 +336,7 @@ pt_BR = {
     "browseformedia-label": "Navegar por arquivos de mídia",
 
     "file-menu-label": "&Arquivo",  # & precedes shortcut key
+    "return-to-setup-label": "Sair",
     "openmedia-menu-label": "A&brir arquivo de mídia",
     "openstreamurl-menu-label": "Abrir &URL de stream de mídia",
     "setmediadirectories-menu-label": "Definir &diretórios de mídias",

@@ -582,7 +582,8 @@ class ConfigurationGetter(object):
         # Arguments not validated yet - booleans are still text values
         if self._config['language']:
             setLanguage(self._config['language'])
-        if (self._config['forceGuiPrompt'] or not self._config['file']) and not self._config['noGui'] and not utils.isWindowsConsole():
+        returningToSetup = os.environ.pop("SYNCPLAY_RETURN_TO_SETUP", None) == "1"
+        if (returningToSetup or self._config['forceGuiPrompt'] or not self._config['file']) and not self._config['noGui'] and not utils.isWindowsConsole():
             self._forceGuiPrompt()
         self._checkConfig()
         self._config['configPath'] = iniPath

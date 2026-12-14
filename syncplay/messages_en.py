@@ -359,6 +359,7 @@ en = {
     "loadplaylistfromfile-menu-label": "&Load playlist from file",
     "saveplaylisttofile-menu-label": "&Save playlist to file",
     "reconnect-menu-label": "&Reconnect to server",
+    "return-to-setup-label": "Leave",
     "exit-menu-label": "E&xit",
     "advanced-menu-label": "&Advanced",
     "window-menu-label": "&Window",
