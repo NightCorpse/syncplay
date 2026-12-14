@@ -6,7 +6,7 @@ import time
 from string import Template
 
 from twisted.enterprise import adbapi
-from twisted.internet import task, reactor
+from twisted.internet import task, reactor, threads
 from twisted.internet.protocol import Factory
 
 try:
@@ -17,7 +17,7 @@ except:
     pass
 
 import syncplay
-from syncplay import constants
+from syncplay import constants, torbox
 from syncplay.messages import getMessage
 from syncplay.protocols import SyncServerProtocol
 from syncplay.utils import RoomPasswordProvider, NotControlledRoom, RandomStringGenerator, meetsMinVersion, playlistIsValid, truncateText, getListAsMultilineString, convertMultilineStringToList
@@ -41,6 +41,9 @@ class SyncFactory(Factory):
         self._motdFilePath = motdFilePath
         self.roomsDbFile = roomsDbFile
         self.disableReady = disableReady
+        self.torboxRoom = os.environ.get("SYNCPLAY_TORBOX_ROOM", "NightlyCinema")
+        self.torboxProxy = None
+        self.torboxRequests = 0
         self.disableChat = disableChat
         self.maxChatMessageLength = maxChatMessageLength if maxChatMessageLength is not None else constants.MAX_CHAT_MESSAGE_LENGTH
         self.maxUsernameLength = maxUsernameLength if maxUsernameLength is not None else constants.MAX_USERNAME_LENGTH
@@ -94,6 +97,7 @@ class SyncFactory(Factory):
         features["persistentRooms"] = self.roomsDbFile is not None
         features["chat"] = not self.disableChat
         features["emojiReactions"] = not self.disableChat
+        features["torbox"] = self.torboxProxy is not None
         features["maxChatMessageLength"] = self.maxChatMessageLength
         features["maxUsernameLength"] = self.maxUsernameLength
         features["maxRoomNameLength"] = constants.MAX_ROOM_NAME_LENGTH
@@ -131,6 +135,11 @@ class SyncFactory(Factory):
 
     def setWatcherRoom(self, watcher, roomName, asJoin=False):
         roomName = truncateText(roomName, constants.MAX_ROOM_NAME_LENGTH)
+        oldRoom = watcher.getRoom()
+        if oldRoom and oldRoom.getName() != roomName:
+            watcher.torboxSources.clear()
+            if self.torboxProxy:
+                self.torboxProxy.revoke(watcher)
         self._roomManager.moveWatcher(watcher, roomName)
         if asJoin:
             self.sendJoinMessage(watcher)
@@ -154,6 +163,8 @@ class SyncFactory(Factory):
             self._roomManager.broadcast(watcher, l)
 
     def removeWatcher(self, watcher):
+        if watcher and self.torboxProxy:
+            self.torboxProxy.revoke(watcher)
         if watcher and watcher.getRoom():
             self.sendLeftMessage(watcher)
             self._roomManager.removeWatcher(watcher)
@@ -249,6 +260,67 @@ class SyncFactory(Factory):
         else:
             watcher.setPlaylist(room.getName(), room.getPlaylist())
             watcher.setPlaylistIndex(room.getName(), room.getPlaylistIndex())
+
+    def requestTorbox(self, watcher, payload):
+        if not isinstance(payload, dict):
+            return
+        requestId = payload.get("request")
+        if type(requestId) is not int:
+            return
+        room = watcher.getRoom()
+        action = payload.get("action")
+
+        def reply(data):
+            watcher._connector.sendSet({"torboxResult": {"request": requestId, **data}})
+
+        if not self.torboxProxy or not room or room.getName() != self.torboxRoom:
+            reply({"error": "TorBox indisponível nesta sala."})
+            return
+        if watcher.torboxBusy or self.torboxRequests >= 4:
+            reply({"error": "TorBox ocupado. Tente novamente em instantes."})
+            return
+        if action == "add":
+            token = payload.get("token")
+            if not isinstance(token, str) or token not in watcher.torboxSources or not room.canControl(watcher):
+                reply({"error": "Escolha uma fonte da sua busca."})
+                return
+        if action == "resolve" and payload.get("item") not in room.getPlaylist():
+            reply({"error": "Fonte fora da playlist desta sala."})
+            return
+
+        def finished(result):
+            self.torboxRequests -= 1
+            watcher.torboxBusy = False
+            if watcher.getRoom() is not room or watcher not in room.getWatchers():
+                return
+            if action == "sources" and "sources" in result:
+                watcher.torboxSources = {source["token"] for source in result["sources"]}
+            if action == "add" and "item" in result:
+                if not room.canControl(watcher):
+                    reply({"error": "Você não pode editar a playlist desta sala."})
+                    return
+                files = room.getPlaylist()
+                if result["item"] not in files:
+                    files = files + [result["item"]]
+                    if not playlistIsValid(files):
+                        reply({"error": "A playlist está cheia."})
+                        return
+                    self.setPlaylist(watcher, files)
+            if action == "resolve" and "upstream" in result:
+                item = payload["item"]
+                if item not in room.getPlaylist():
+                    reply({"error": "Fonte fora da playlist desta sala."})
+                    return
+                result = {"url": self.torboxProxy.issue(watcher, item, result["upstream"])}
+            reply(result)
+
+        def failed(failure):
+            message = str(failure.value) if failure.check(torbox.TorBoxError) else "O TorBox não respondeu. Tente de novo."
+            finished({"error": message})
+
+        watcher.torboxBusy = True
+        self.torboxRequests += 1
+        threads.deferToThread(torbox.request, room.getName(), action, payload).addCallbacks(finished, failed)
 
     def setPlaylistIndex(self, watcher, index):
         room = watcher.getRoom()
@@ -743,6 +815,9 @@ class Watcher(object):
         self._position = None
         self._lastUpdatedOn = time.time()
         self.lastReaction = float("-inf")
+        self.torboxBusy = False
+        self.torboxSources = set()
+        self.torboxTicket = None
         self._sendStateTimer = None
         self._connector.setWatcher(self)
         reactor.callLater(0.1, self._scheduleSendState)

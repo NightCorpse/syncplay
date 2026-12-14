@@ -16,6 +16,7 @@ from syncplay import utils, constants, version, revision, release_number
 from syncplay.messages import getMessage
 from syncplay.players.mpv import MpvPlayer
 from syncplay.ui.consoleUI import ConsoleUI
+from syncplay.ui.TorboxDialog import TorboxDialog
 from syncplay.utils import resourcespath
 from syncplay.utils import isLinux, isWindows, isMacOS
 from syncplay.utils import formatTime, sameFilename, sameFilesize, sameFileduration, RoomPasswordProvider, formatSize, isURL
@@ -267,6 +268,10 @@ class MainWindow(QtWidgets.QMainWindow):
             self.playlist.forceUpdate()
 
     class PlaylistItemDelegate(QtWidgets.QStyledItemDelegate):
+        def displayText(self, value, locale):
+            title = utils.torboxTitle(value)
+            return f"[TorBox] {title}" if title else super().displayText(value, locale)
+
         def paint(self, itemQPainter, optionQStyleOptionViewItem, indexQModelIndex):
             itemQPainter.save()
             currentQAbstractItemModel = indexQModelIndex.model()
@@ -611,7 +616,14 @@ class MainWindow(QtWidgets.QMainWindow):
             self.chatInput.setReadOnly(True)
         if not featureList["sharedPlaylists"]:
             self.playlistGroup.setEnabled(False)
+        self.torboxButton.setEnabled(bool(featureList.get("torbox")))
         self.chatInput.setMaxLength(constants.MAX_CHAT_MESSAGE_LENGTH)
+
+    @needsClient
+    def openTorboxDialog(self):
+        if self.torboxDialog is None:
+            self.torboxDialog = TorboxDialog(self, self._syncplayClient)
+        self.torboxDialog.exec_()
 
     def setSSLMode(self, sslMode, sslInformation):
         self.sslMode = sslMode
@@ -743,8 +755,10 @@ class MainWindow(QtWidgets.QMainWindow):
                     filename = user.file['name']
                     if isURL(filename):
                         mediaTitle = user.file.get("mediaTitle") if user is currentUser else None
-                        filename = mediaTitle or urllib.parse.unquote(filename)
+                        filename = utils.torboxTitle(filename) or mediaTitle or urllib.parse.unquote(filename)
                     filenameitem = QtGui.QStandardItem(filename)
+                    if utils.torboxTitle(user.file['name']):
+                        filenameitem.setData(user.file['name'], Qt.UserRole + constants.FILEITEM_STREAM_ROLE)
                     fileSwitchState = self.getFileSwitchState(user.file['name']) if room == currentUser.room else None
                     if fileSwitchState != constants.FILEITEM_SWITCH_NO_SWITCH:
                         filenameTooltip = getMessage("switch-to-file-tooltip").format(filename)
@@ -955,6 +969,7 @@ class MainWindow(QtWidgets.QMainWindow):
             addUsersStreamToPlaylistLabelText = getMessage("addotherusersstreamstoplaylist-menu-label").format(shortUsername)
 
         filename = item.sibling(item.row(), 3).data()
+        stream = item.sibling(item.row(), 3).data(Qt.UserRole + constants.FILEITEM_STREAM_ROLE)
         isUserRow = item.parent().row() != -1
         while item.parent().row() != -1:
             item = item.parent()
@@ -1062,6 +1077,7 @@ class MainWindow(QtWidgets.QMainWindow):
         if roomToJoin != self._syncplayClient.getRoom():
             self.joinRoom(item.sibling(item.row(), 0).data())
         elif username and filename and username != self._syncplayClient.userlist.currentUser.username:
+            filename = stream or filename
             if self._isTryingToChangeToCurrentFile(filename):
                 return
             if isURL(filename):
@@ -1700,7 +1716,11 @@ class MainWindow(QtWidgets.QMainWindow):
         self.addPlaybackLayout(window)
 
         window.playlistGroup = self.PlaylistGroupBox(getMessage("sharedplaylist-label"))
-        window.playlistLayout = QtWidgets.QHBoxLayout()
+        window.playlistLayout = QtWidgets.QVBoxLayout()
+        window.torboxButton = QtWidgets.QPushButton("TorBox")
+        window.torboxButton.setEnabled(False)
+        window.torboxButton.clicked.connect(self.openTorboxDialog)
+        window.playlistLayout.addWidget(window.torboxButton, alignment=Qt.AlignLeft)
         window.playlistGroup.setSizePolicy(QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Preferred)
         window.playlistGroup.setAcceptDrops(True)
         window.playlist = self.PlaylistWidget()
@@ -2223,6 +2243,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.publicServerList = []
         self.lastCheckedForUpdates = None
         self._syncplayClient = None
+        self.torboxDialog = None
         self.folderSearchEnabled = True
         self.hideEmptyRooms = False
         self.QtGui = QtGui

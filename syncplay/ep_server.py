@@ -1,3 +1,4 @@
+import os
 import sys
 
 from twisted.internet import reactor
@@ -5,6 +6,8 @@ from twisted.internet.endpoints import TCP4ServerEndpoint, TCP6ServerEndpoint
 from twisted.internet.error import CannotListenError
 
 from syncplay.server import SyncFactory, ConfigurationGetter
+from syncplay import torbox
+from syncplay.torboxProxy import TorboxProxy
 
 
 class ServerStatus:
@@ -54,6 +57,21 @@ def main():
         args.stats_db_file,
         args.tls
     )
+
+    proxyURL = os.environ.get("SYNCPLAY_TORBOX_PROXY_URL")
+    if proxyURL and torbox.isConfigured():
+        proxy = TorboxProxy(proxyURL)
+        endpoint = TCP4ServerEndpoint(reactor, int(os.environ.get("SYNCPLAY_TORBOX_PROXY_PORT", "8998")),
+                                      interface="127.0.0.1")
+
+        def proxyListening(port):
+            factory.torboxProxy = proxy
+            print("TorBox proxy listening on {}".format(port.getHost()))
+
+        def proxyFailed(failure):
+            print("TorBox proxy unavailable: {}".format(failure.getErrorMessage()))
+
+        endpoint.listen(proxy.site()).addCallbacks(proxyListening, proxyFailed)
 
     if args.ipv6_only is True:
         endpoint6 = TCP6ServerEndpoint(reactor, int(args.port), interface=args.interface_ipv6)

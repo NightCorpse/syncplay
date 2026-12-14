@@ -415,6 +415,26 @@ def isURL(path):
         return False
 
 
+def torboxTitle(item):
+    if not isinstance(item, str):
+        return None
+    match = re.fullmatch(r"torbox://[A-Za-z0-9_-]{16}/([^/?#]+)", item)
+    return urllib.parse.unquote(match.group(1)) if match else None
+
+
+def isTorboxProxyURL(url):
+    if not isinstance(url, str):
+        return False
+    try:
+        parsed = urllib.parse.urlsplit(url)
+        return bool(parsed.hostname and not parsed.username and parsed.password is None and (
+            parsed.scheme == "https" or
+            (parsed.scheme == "http" and parsed.hostname in ("127.0.0.1", "::1", "localhost"))
+        ))
+    except ValueError:
+        return False
+
+
 def getPlayerArgumentsByPathAsArray(arguments, path):
     if arguments and not isinstance(arguments, str) and path in arguments:
         return arguments[path]

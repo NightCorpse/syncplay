@@ -116,6 +116,10 @@ class SyncplayClient(object):
         self.ui = UiManager(self, ui)
         self.userlist = SyncplayUserlist(self.ui, self)
         self._protocol = None
+        self._torboxRequestId = 0
+        self._torboxRequests = {}
+        self._torboxOpen = None
+        self._torboxPlayback = None
         """:type : SyncClientProtocol|None"""
         self._player = None
         if config['room'] is None or config['room'] == '':
@@ -182,6 +186,9 @@ class SyncplayClient(object):
         if self._protocol:
             self._protocol.drop()
         self._protocol = None
+        self._torboxOpen = None
+        for requestId in list(self._torboxRequests):
+            self.handleTorboxResult({"request": requestId, "error": "Conexão com o servidor encerrada."})
 
     def initPlayer(self, player):
         self._player = player
@@ -569,7 +576,10 @@ class SyncplayClient(object):
         self.lastUpdatedFileTime = time.time()
         newPath = ""
         if utils.isURL(path):
-            filename = path
+            if self._torboxPlayback and path == self._torboxPlayback[0]:
+                filename = self._torboxPlayback[1]
+            else:
+                filename = path
         if not path:
             return
         try:
@@ -584,7 +594,7 @@ class SyncplayClient(object):
             self.fileSwitch.notifyUserIfFileNotInMediaDirectory(filename, path)
         filename, size = self.__executePrivacySettings(filename, size)
         self.userlist.currentUser.setFile(filename, duration, size, path)
-        if utils.isURL(filename) and isinstance(mediaTitle, str):
+        if utils.isURL(filename) and isinstance(mediaTitle, str) and not utils.torboxTitle(filename):
             mediaTitle = " ".join(mediaTitle.split())
             if mediaTitle and not utils.isURL(mediaTitle):
                 self.userlist.currentUser.file["mediaTitle"] = mediaTitle
@@ -620,6 +630,8 @@ class SyncplayClient(object):
         is a prefix of the given URI's path.
         A "trustable" URI is always "trusted" if the config onlySwitchToTrustedDomains is false.
         """
+        if utils.torboxTitle(URIToTest):
+            return True, bool(self.serverFeatures.get("torbox") and self.playlist.getPlaylistIndexFromPath(URIToTest) is not None)
         o = urlparse(URIToTest)
         trustable = o.scheme in constants.TRUSTABLE_WEB_PROTOCOLS
         if not trustable:
@@ -661,11 +673,33 @@ class SyncplayClient(object):
         return trustable and trusted
 
     def openFile(self, filePath, resetPosition=False, fromUser=False):
+        self._torboxOpen = None
+        if utils.torboxTitle(filePath):
+            room = self.getRoom()
+            pending = self._torboxOpen = object()
+
+            def resolved(result):
+                if self._torboxOpen is not pending or self.getRoom() != room:
+                    return
+                self._torboxOpen = None
+                url = result.get("url")
+                if not utils.isTorboxProxyURL(url):
+                    self.ui.showErrorMessage(result.get("error", "Link de reprodução do TorBox inválido."))
+                    return
+                self._torboxPlayback = (url, filePath)
+                self._openPlayerFile(url, resetPosition)
+
+            self.requestTorbox("resolve", resolved, item=filePath)
+            return
+        self._torboxPlayback = None
         if not (filePath.startswith("http://") or filePath.startswith("https://"))\
                 and ((fromUser and filePath.endswith(".txt")) or filePath.endswith(".m3u") or filePath.endswith(".m3u8")):
             self.playlist.loadPlaylistFromFile(filePath, resetPosition)
             return
 
+        self._openPlayerFile(filePath, resetPosition)
+
+    def _openPlayerFile(self, filePath, resetPosition):
         self.playlist.openedFile()
         self._player.openFile(filePath, resetPosition)
         if resetPosition:
@@ -674,6 +708,25 @@ class SyncplayClient(object):
             self.lastRewindTime = time.time()
             self.autoplayCheck()
         self.playlist.doubleCheckForWatchedPreviousFile()
+
+    def requestTorbox(self, action, callback, **payload):
+        if not self.isConnectedAndInARoom() or not self.serverFeatures.get("torbox"):
+            callback({"error": "Conecte-se a um servidor Syncplay com TorBox."})
+            return
+        self._torboxRequestId += 1
+        requestId = self._torboxRequestId
+        timeout = reactor.callLater(180, self.handleTorboxResult,
+                                    {"request": requestId, "error": "O TorBox demorou para responder."})
+        self._torboxRequests[requestId] = (callback, timeout)
+        self._protocol.sendSet({"torbox": {"request": requestId, "action": action, **payload}})
+
+    def handleTorboxResult(self, result):
+        pending = self._torboxRequests.pop(result.get("request"), None)
+        if pending:
+            callback, timeout = pending
+            if timeout.active():
+                timeout.cancel()
+            callback(result)
 
     def fileSwitchFoundFiles(self):
         self.ui.fileSwitchFoundFiles()
