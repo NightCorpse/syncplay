@@ -93,6 +93,7 @@ class SyncFactory(Factory):
         features["managedRooms"] = True
         features["persistentRooms"] = self.roomsDbFile is not None
         features["chat"] = not self.disableChat
+        features["emojiReactions"] = not self.disableChat
         features["maxChatMessageLength"] = self.maxChatMessageLength
         features["maxUsernameLength"] = self.maxUsernameLength
         features["maxRoomNameLength"] = constants.MAX_ROOM_NAME_LENGTH
@@ -213,6 +214,15 @@ class SyncFactory(Factory):
         message = truncateText(message, self.maxChatMessageLength)
         messageDict = {"message": message, "username": watcher.getName()}
         self._roomManager.broadcastRoom(watcher, lambda w: w.sendChatMessage(messageDict))
+
+    def sendReaction(self, watcher, emoji):
+        if self.disableChat or emoji not in constants.REACTION_EMOJIS or not watcher.supportsFeature("emojiReactions"):
+            return
+        now = time.monotonic()
+        if now - watcher.lastReaction < constants.REACTION_COOLDOWN_MS / 1000:
+            return
+        watcher.lastReaction = now
+        self._roomManager.broadcastRoom(watcher, lambda w: w.sendReaction(emoji))
 
     def setReady(self, watcher, isReady, manuallyInitiated=True, username=None):
         if username and username != watcher.getName():
@@ -732,6 +742,7 @@ class Watcher(object):
         self._file = None
         self._position = None
         self._lastUpdatedOn = time.time()
+        self.lastReaction = float("-inf")
         self._sendStateTimer = None
         self._connector.setWatcher(self)
         reactor.callLater(0.1, self._scheduleSendState)
@@ -800,6 +811,10 @@ class Watcher(object):
             if skipIfSupportsFeature and self.supportsFeature(skipIfSupportsFeature):
                 return
             self._connector.sendMessage({"Chat": message})
+
+    def sendReaction(self, emoji):
+        if self.supportsFeature("emojiReactions"):
+            self._connector.sendSet({"emojiReaction": emoji})
 
     def sendList(self, toGUIOnly=False):
         if toGUIOnly and self.isGUIUser(self._connector.getFeatures()):

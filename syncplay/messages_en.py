@@ -166,6 +166,7 @@ en = {
 
     "feature-sharedPlaylists": "shared playlists",  # used for not-supported-by-server-error
     "feature-chat": "chat",  # used for not-supported-by-server-error
+    "feature-emojiReactions": "emoji reactions",
     "feature-readiness": "readiness",  # used for not-supported-by-server-error"
     "feature-managedRooms": "managed rooms",  # used for not-supported-by-server-error
     "feature-setOthersReadiness": "readiness override",  # used for not-supported-by-server-error

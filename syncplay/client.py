@@ -16,6 +16,7 @@ from twisted.application.internet import ClientService
 from twisted.internet.endpoints import HostnameEndpoint
 from twisted.internet.protocol import ClientFactory
 from twisted.internet import reactor, task, defer, threads
+from syncplay.players.mpv import MpvPlayer
 
 try:
     SSL_CERT_FILE = None
@@ -184,6 +185,11 @@ class SyncplayClient(object):
 
     def initPlayer(self, player):
         self._player = player
+        if not self._config["noGui"] and isinstance(player, MpvPlayer):
+            try:
+                player.preloadReactionSprites()
+            except OSError as error:
+                self.ui.showDebugMessage("Could not preload mpv reaction sprites: {}".format(error))
         if not self._player.alertOSDSupported:
             constants.OSD_WARNING_MESSAGE_DURATION = constants.NO_ALERT_OSD_WARNING_DURATION
         self.scheduleAskPlayer()
@@ -779,6 +785,8 @@ class SyncplayClient(object):
         features["sharedPlaylists"] = self.sharedPlaylistIsEnabled()  # Can change during runtime
         features["chat"] = self.chatIsEnabled()  # Can change during runtime
         features["uiMode"] = self.ui.getUIMode()
+        playerClass = self._config["playerClass"]
+        features["emojiReactions"] = not self._config["noGui"] and playerClass is not None and issubclass(playerClass, MpvPlayer)
 
         # Static for this version/release of Syncplay:
         features["featureList"] = True
@@ -1022,6 +1030,18 @@ class SyncplayClient(object):
                 pass
             message = utils.truncateText(message, constants.MAX_CHAT_MESSAGE_LENGTH)
             self._protocol.sendChatMessage(message)
+
+    @requireServerFeature("emojiReactions")
+    def sendReaction(self, emoji):
+        if self._protocol and self._protocol.logged:
+            self._protocol.sendSet({"emojiReaction": emoji})
+
+    def showReaction(self, emoji):
+        if not self._config["noGui"] and isinstance(self._player, MpvPlayer) and emoji in constants.REACTION_EMOJIS:
+            try:
+                self._player.showReaction(emoji)
+            except OSError as error:
+                self.ui.showDebugMessage("Could not load mpv reaction sprite: {}".format(error))
 
     @requireServerFeature("setOthersReadiness")
     def setOthersReadiness(self, username, newReadyStatus):

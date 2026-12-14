@@ -7,6 +7,7 @@ import time
 import subprocess
 import threading
 import ast
+import tempfile
 
 from syncplay import constants
 from syncplay.messages import getMessage
@@ -148,6 +149,45 @@ class MpvPlayer(BasePlayer):
         message = message.replace("\r", "").replace("\n", "").replace("%", "%%")
         messageString = "「{}」 {}".format(username, message)
         self._listener.sendLine(["script-message-to", "syncplayintf", "chat", messageString])
+
+    def preloadReactionSprites(self):
+        for emoji in constants.REACTION_EMOJIS:
+            self._reactionSprite(emoji)
+
+    def _reactionSprite(self, emoji):
+        from syncplay.vendor.Qt import QtCore, QtGui
+
+        if not hasattr(self, "_reactionSprites"):
+            self._reactionSprites = tempfile.TemporaryDirectory(prefix="syncplay-emoji-")
+        path = os.path.join(self._reactionSprites.name, str(constants.REACTION_EMOJIS.index(emoji)))
+        side = 96
+        if not os.path.exists(path):
+            base = QtGui.QImage(side, side, QtGui.QImage.Format_ARGB32_Premultiplied)
+            base.fill(0)
+            painter = QtGui.QPainter(base)
+            font = QtGui.QFont("Noto Color Emoji")
+            font.setPixelSize(75)
+            painter.setFont(font)
+            painter.drawText(base.rect(), QtCore.Qt.AlignCenter, emoji)
+            painter.end()
+            with open(path + ".tmp", "wb") as sprites:
+                for fadeStep in range(17):
+                    frame = QtGui.QImage(side, side, base.format())
+                    frame.fill(0)
+                    painter = QtGui.QPainter(frame)
+                    painter.setOpacity(1 - fadeStep / 20)
+                    painter.drawImage(0, 0, base)
+                    painter.end()
+                    pixels = frame.constBits()
+                    if hasattr(pixels, "setsize"):
+                        pixels.setsize(side * side * 4)
+                    sprites.write(pixels)
+            os.replace(path + ".tmp", path)
+        return path, side
+
+    def showReaction(self, emoji):
+        path, side = self._reactionSprite(emoji)
+        self._listener.sendLine(["script-message-to", "syncplayintf", "emoji-reaction", path, str(side)])
 
     def setSpeed(self, value):
         self._setProperty('speed', "{:.2f}".format(value))

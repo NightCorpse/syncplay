@@ -219,6 +219,8 @@ class SyncClientProtocol(JSONCommandProtocol):
                 self._client.playlist.changePlaylist(values['files'], values['user'])
             elif command == "features":
                 self._client.setUserFeatures(values["username"], values['features'])
+            elif command == "emojiReaction":
+                self._client.showReaction(values)
 
     def sendFeaturesUpdate(self, features):
         self.sendSet({"features": features})
@@ -619,6 +621,8 @@ class SyncServerProtocol(JSONCommandProtocol):
             elif command == "features":
                 # TODO: Check
                 self._watcher.setFeatures(set_[1])
+            elif command == "emojiReaction":
+                self._factory.sendReaction(self._watcher, set_[1])
 
     def sendSet(self, setting):
         self.sendMessage({"Set": setting})

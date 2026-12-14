@@ -30,6 +30,68 @@ local TICK_INTERVAL = 0.01
 local CHAT_MODE_CHATROOM = "Chatroom"
 local CHAT_MODE_SUBTITLE = "Subtitle"
 local CHAT_MODE_SCROLLING = "Scrolling"
+local reactions = {}
+local reaction_timer
+local reaction_pop = {
+    {0, 0.45}, {0.09, 1.25}, {0.18, 1}
+}
+
+local function draw_reactions()
+    local width, height = mp.get_osd_size()
+    local now = mp.get_time()
+    for id, reaction in pairs(reactions) do
+        local progress = (now - reaction.start) / reaction.life
+        if progress >= 1 or width == 0 or height == 0 then
+            mp.commandv("overlay-remove", id)
+            reactions[id] = nil
+        else
+            local side = reaction.side
+            local scale = 1
+            for i = 2, #reaction_pop do
+                local before, after = reaction_pop[i - 1], reaction_pop[i]
+                if progress <= after[1] then
+                    local fraction = (progress - before[1]) / (after[1] - before[1])
+                    local eased = fraction * fraction * (3 - 2 * fraction)
+                    scale = before[2] + (after[2] - before[2]) * eased
+                    break
+                end
+            end
+            local size = math.max(1, math.floor(height / 15 * scale))
+            -- Match the 17 opacity levels stored by MpvPlayer._reactionSprite.
+            local fade_step = math.max(0, math.floor((progress - 0.6) * 40 + 0.5))
+            local offset = fade_step * side * side * 4
+            local x = width * reaction.x + math.sin(reaction.phase + progress * math.pi * 2.2) * reaction.sway * height / 1080
+            local y = height * (0.78 - reaction.rise * progress)
+            local left, top = math.floor(x - size / 2), math.floor(y - size / 2)
+            if not mp.commandv("overlay-add", id, left, top, reaction.path, offset, "bgra", side, side, side * 4, size, size) then
+                mp.commandv("overlay-add", id, math.floor(x - side / 2), math.floor(y - side / 2),
+                            reaction.path, offset, "bgra", side, side, side * 4)
+            end
+        end
+    end
+    if not next(reactions) then
+        reaction_timer:stop()
+    end
+end
+
+reaction_timer = mp.add_periodic_timer(1 / 60, draw_reactions)
+reaction_timer:stop()
+mp.register_script_message("emoji-reaction", function(path, side)
+    side = tonumber(side)
+    if not side then return end
+    -- Leave overlay 42 available for Thumbfast's seek preview.
+    for id = 16, 39 do
+        if not reactions[id] then
+            reactions[id] = {
+                path = path, side = side, start = mp.get_time(), life = 2.6 + math.random() * 1.2,
+                x = 0.8 + math.random() * 0.12, rise = 0.5 + math.random() * 0.15,
+                sway = 14 + math.random() * 18, phase = math.random() * math.pi * 2
+            }
+            reaction_timer:resume()
+            break
+        end
+    end
+end)
 local last_chat_time = 0
 local use_alpha_rows_for_chat = true
 local MOOD_NEUTRAL = 0

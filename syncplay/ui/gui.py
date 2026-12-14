@@ -1649,9 +1649,10 @@ class MainWindow(QtWidgets.QMainWindow):
                 self.chatButton.setEnabled(False)
                 QtCore.QTimer.singleShot(2000, lambda: self.chatButton.setEnabled(True))
 
-    def startReactionCooldown(self):
+    def sendReaction(self, emoji):
         self.chatReactions.setEnabled(False)
-        QtCore.QTimer.singleShot(600, lambda: self.chatReactions.setEnabled(True))
+        QtCore.QTimer.singleShot(constants.REACTION_COOLDOWN_MS, lambda: self.chatReactions.setEnabled(True))
+        self._syncplayClient.sendReaction(emoji)
 
     def addTopLayout(self, window):
         window.topSplit = self.topSplitter(Qt.Horizontal, self)
@@ -1691,10 +1692,10 @@ class MainWindow(QtWidgets.QMainWindow):
         window.chatReactions = QtWidgets.QWidget()
         reactionsLayout = QtWidgets.QHBoxLayout(window.chatReactions)
         reactionsLayout.setContentsMargins(0, 0, 0, 0)
-        for emoji in ("❤️", "😂", "😮", "🔥", "👏", "😢", "💀", "🍿"):
+        for emoji in constants.REACTION_EMOJIS:
             button = QtWidgets.QToolButton()
             button.setText(emoji)
-            button.clicked.connect(self.startReactionCooldown)
+            button.clicked.connect(lambda checked=False, emoji=emoji: self.sendReaction(emoji))
             reactionsLayout.addWidget(button)
         reactionsLayout.addStretch()
         window.chatReactions.hide()
