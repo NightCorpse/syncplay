@@ -537,7 +537,7 @@ pt_BR = {
     "cannot-find-file-for-playlist-switch-error": "Não foi possível encontrar o arquivo {} no diretórios de mídia para a troca de playlist!",  # Filename
     "cannot-add-duplicate-error": "Não foi possível adicionar uma segunda entrada para '{}' para a playlist uma vez que duplicatas não são permitidas.",  # Filename
     "cannot-add-unsafe-path-error": "Não foi possível automaticamente carregar {} porque este não é um domínio confiado. Você pode trocar para a URL manualmente dando um clique duplo nela na playlist e adicionando o domínio aos domínios confiáveis em 'Arquivo -> Avançado -> Definir domínios confiáveis'. Se você clicar com o botão direito na URL, você pode adicionar esta URL como domínio confiável pelo menu de contexto.",  # Filename
-    "sharedplaylistenabled-label": "Habilitar playlists compartilhadas",
+    "sharedplaylist-label": "Playlist compartilhada",
     "removefromplaylist-menu-label": "Remover da playlist",
     "shuffleremainingplaylist-menu-label": "Embaralhar resto da playlist",
     "shuffleentireplaylist-menu-label": "Embaralhar toda a playlist",

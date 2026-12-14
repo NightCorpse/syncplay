@@ -579,9 +579,6 @@ class MainWindow(QtWidgets.QMainWindow):
         playerClass = self.config["playerClass"]
         self.chatReactions.setVisible(playerClass is not None and issubclass(playerClass, MpvPlayer))
         try:
-            self.playlistGroup.blockSignals(True)
-            self.playlistGroup.setChecked(self.config['sharedPlaylistEnabled'])
-            self.playlistGroup.blockSignals(False)
             self._syncplayClient.fileSwitch.setMediaDirectories(self.config["mediaSearchDirectories"])
             if not self.config["mediaSearchDirectories"]:
                 self._syncplayClient.ui.showErrorMessage(getMessage("no-media-directories-error"))
@@ -1695,9 +1692,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
         self.addPlaybackLayout(window)
 
-        window.playlistGroup = self.PlaylistGroupBox(getMessage("sharedplaylistenabled-label"))
-        window.playlistGroup.setCheckable(True)
-        window.playlistGroup.toggled.connect(self.changePlaylistEnabledState)
+        window.playlistGroup = self.PlaylistGroupBox(getMessage("sharedplaylist-label"))
         window.playlistLayout = QtWidgets.QHBoxLayout()
         window.playlistGroup.setSizePolicy(QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Preferred)
         window.playlistGroup.setAcceptDrops(True)
@@ -1981,9 +1976,6 @@ class MainWindow(QtWidgets.QMainWindow):
             self._syncplayClient.changeReadyState(self.readyPushButton.isChecked())
         else:
             self.showDebugMessage("Tried to change ready state too soon.")
-
-    def changePlaylistEnabledState(self):
-        self._syncplayClient.changePlaylistEnabledState(self.playlistGroup.isChecked())
 
     @needsClient
     def changeAutoplayThreshold(self, source=None):

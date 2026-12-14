@@ -1063,10 +1063,7 @@ class ConfigDialog(QtWidgets.QDialog):
             self.bottomCheckboxFrame.setContentsMargins(0, 0, 0, 0)
         self.bottomCheckboxLayout = QtWidgets.QGridLayout()
 
-        self.enableplaylistsCheckbox = QCheckBox(getMessage("sharedplaylistenabled-label"))
         self.bottomCheckboxLayout.addWidget(self.showmoreCheckbox)
-        self.bottomCheckboxLayout.addWidget(self.enableplaylistsCheckbox, 0, 2, Qt.AlignRight)
-        self.enableplaylistsCheckbox.setObjectName("sharedPlaylistEnabled")
         self.bottomCheckboxFrame.setLayout(self.bottomCheckboxLayout)
 
         self.mainLayout.addWidget(self.bottomCheckboxFrame, 2, 0, 1, 2)

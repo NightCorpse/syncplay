@@ -1050,14 +1050,6 @@ class SyncplayClient(object):
     def sendFeaturesUpdate(self, features):
         self._protocol.sendFeaturesUpdate(features)
 
-    def changePlaylistEnabledState(self, newState):
-        oldState = self.sharedPlaylistIsEnabled()
-        from syncplay.ui.ConfigurationGetter import ConfigurationGetter
-        ConfigurationGetter().setConfigOption("sharedPlaylistEnabled", newState)
-        self._config["sharedPlaylistEnabled"] = newState
-        if oldState == False and newState == True:
-            self.playlist.loadCurrentPlaylistIndex()
-
     def changeAutoplayState(self, newState):
         self.autoPlay = newState
         self.autoplayCheck()
