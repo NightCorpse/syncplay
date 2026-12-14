@@ -258,7 +258,7 @@ STYLE_AUTO_PLAY_PUSHBUTTON = getValueForOS({
     OS_DEFAULT: "QPushButton { text-align: left; padding: 5px 5px 5px 5px; }",
     OS_MACOS: "QPushButton { text-align: left; padding: 10px 5px 10px 15px; margin: 0px 0px 0px -4px}"})
 STYLE_NOTIFICATIONBOX = "Username { color: #367AA9; font-weight:bold; }"
-STYLE_USER_MESSAGE = "<span style=\"{}\">&lt;{}&gt;</span> {}"
+STYLE_USER_MESSAGE = "<span style=\"{}\">「{}」</span> {}"
 STYLE_USERNAME = "color: #367AA9; font-weight:bold;"
 STYLE_ERRORNOTIFICATION = "color: red;"
 STYLE_DIFFERENTITEM_COLOR = 'red'
@@ -371,6 +371,7 @@ FILEITEM_SWITCH_FILE_SWITCH = 1
 FILEITEM_SWITCH_STREAM_SWITCH = 2
 PLAYLISTITEM_CURRENTLYPLAYING_ROLE = 3
 PLAYLISTITEM_REMOVABLE_ROLE = 4
+PLAYLISTITEM_YOUTUBE_TITLE_ROLE = 5
 
 MESSAGE_NEUTRAL = "neutral"
 MESSAGE_BADNEWS = "bad"

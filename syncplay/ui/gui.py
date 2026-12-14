@@ -17,6 +17,7 @@ from syncplay.messages import getMessage
 from syncplay.players.mpv import MpvPlayer
 from syncplay.ui.consoleUI import ConsoleUI
 from syncplay.ui.TorboxDialog import TorboxDialog
+from syncplay.ui.YoutubeDialog import YoutubeDialog, youtubeIcon
 from syncplay.utils import resourcespath
 from syncplay.utils import isLinux, isWindows, isMacOS
 from syncplay.utils import formatTime, sameFilename, sameFilesize, sameFileduration, RoomPasswordProvider, formatSize, isURL
@@ -276,6 +277,16 @@ class MainWindow(QtWidgets.QMainWindow):
             title = utils.torboxTitle(value)
             return f"[TorBox] {title}" if title else super().displayText(value, locale)
 
+        def initStyleOption(self, option, index):
+            super().initStyleOption(option, index)
+            title = index.data(Qt.UserRole + constants.PLAYLISTITEM_YOUTUBE_TITLE_ROLE)
+            if title:
+                option.text = f"[YouTube] {title}"
+            playlist = self.parent()
+            loadingItem = getattr(playlist, "loadingItem", None)
+            if loadingItem is not None and loadingItem == index.data():
+                option.text = getMessage("playlist-loading-label") + " — " + option.text
+
         def paint(self, itemQPainter, optionQStyleOptionViewItem, indexQModelIndex):
             itemQPainter.save()
             optionQStyleOptionViewItem = QtWidgets.QStyleOptionViewItem(optionQStyleOptionViewItem)
@@ -291,13 +302,18 @@ class MainWindow(QtWidgets.QMainWindow):
             if removable:
                 optionQStyleOptionViewItem.rect.setRight(rowRect.right() - 24)
             if currentlyPlayingFile:
-                currentlyplayingIconQPixmap = QtGui.QPixmap(resourcespath + "bullet_right_grey.png")
                 midY = int((optionQStyleOptionViewItem.rect.y() + optionQStyleOptionViewItem.rect.bottomLeft().y()) / 2)
-                itemQPainter.drawPixmap(
-                    (optionQStyleOptionViewItem.rect.x()+4),
-                    midY-8,
-                    currentlyplayingIconQPixmap.scaled(6, 16, Qt.KeepAspectRatio))
-                optionQStyleOptionViewItem.rect.setX(optionQStyleOptionViewItem.rect.x()+10)
+                left = rowRect.x()
+                if getattr(self.parent(), "loadingItem", None) == indexQModelIndex.data():
+                    itemQPainter.setRenderHint(QtGui.QPainter.Antialiasing)
+                    itemQPainter.setPen(QtGui.QPen(QtGui.QColor("#e4f9ef"), 1.5))
+                    angle = int(time.monotonic() * 540) % 360
+                    itemQPainter.drawArc(left + 4, midY - 5, 10, 10, -angle * 16, 250 * 16)
+                    optionQStyleOptionViewItem.rect.setX(left + 18)
+                else:
+                    icon = QtGui.QPixmap(resourcespath + "bullet_right_grey.png")
+                    itemQPainter.drawPixmap(left + 4, midY - 8, icon.scaled(6, 16, Qt.KeepAspectRatio))
+                    optionQStyleOptionViewItem.rect.setX(left + 10)
 
             QtWidgets.QStyledItemDelegate.paint(self, itemQPainter, optionQStyleOptionViewItem, indexQModelIndex)
             if removable:
@@ -368,6 +384,7 @@ class MainWindow(QtWidgets.QMainWindow):
     class PlaylistWidget(QtWidgets.QListWidget):
         selfWindow = None
         playlistIndexFilename = None
+        loadingItem = None
 
         def setPlaylistIndexFilename(self, filename):
             if filename != self.playlistIndexFilename:
@@ -416,6 +433,8 @@ class MainWindow(QtWidgets.QMainWindow):
                         self.item(item).setBackground(QtGui.QBrush(self.selfWindow.palette().color(QtGui.QPalette.Base)))
                 self.item(item).setData(Qt.UserRole + constants.PLAYLISTITEM_REMOVABLE_ROLE,
                                         bool(client and client.playlist.canRemoveQueueItem(itemFilename)))
+                self.item(item).setData(Qt.UserRole + constants.PLAYLISTITEM_YOUTUBE_TITLE_ROLE,
+                                        client.playlist.youtubeTitles.get(itemFilename) if client else None)
                 if isPlayingFilename:
                     self.item(item).setBackground(QtGui.QBrush(QtGui.QColor("#164637")))
                     self.item(item).setForeground(QtGui.QBrush(QtGui.QColor("#e4f9ef")))
@@ -665,6 +684,12 @@ class MainWindow(QtWidgets.QMainWindow):
         if self.torboxDialog is None:
             self.torboxDialog = TorboxDialog(self, self._syncplayClient)
         self.torboxDialog.exec_()
+
+    @needsClient
+    def openYoutubeDialog(self):
+        if self.youtubeDialog is None:
+            self.youtubeDialog = YoutubeDialog(self, self._syncplayClient)
+        self.youtubeDialog.exec_()
 
     def setSSLMode(self, sslMode, sslInformation):
         self.sslMode = sslMode
@@ -1777,12 +1802,21 @@ class MainWindow(QtWidgets.QMainWindow):
         window.torboxButton = QtWidgets.QPushButton(QtGui.QIcon(resourcespath + "torbox.png"), "TorBox")
         window.torboxButton.setEnabled(False)
         window.torboxButton.clicked.connect(self.openTorboxDialog)
-        window.playlistLayout.addWidget(window.torboxButton, alignment=Qt.AlignLeft)
+        youtubeButton = QtWidgets.QPushButton(youtubeIcon(), "YouTube")
+        youtubeButton.clicked.connect(self.openYoutubeDialog)
+        catalogButtons = QtWidgets.QHBoxLayout()
+        catalogButtons.addWidget(window.torboxButton)
+        catalogButtons.addWidget(youtubeButton)
+        catalogButtons.addStretch()
+        window.playlistLayout.addLayout(catalogButtons)
         window.playlistGroup.setSizePolicy(QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Preferred)
         window.playlistGroup.setAcceptDrops(True)
         window.playlist = self.PlaylistWidget()
         window.playlist.setWindow(window)
-        window.playlist.setItemDelegate(self.PlaylistItemDelegate())
+        window.playlist.setItemDelegate(self.PlaylistItemDelegate(window.playlist))
+        self.playlistLoadingTimer = QtCore.QTimer(window.playlist)
+        self.playlistLoadingTimer.setInterval(60)
+        self.playlistLoadingTimer.timeout.connect(window.playlist.viewport().update)
         window.playlist.setDragEnabled(True)
         window.playlist.setAcceptDrops(True)
         window.playlist.setDropIndicatorShown(True)
@@ -2192,6 +2226,14 @@ class MainWindow(QtWidgets.QMainWindow):
     def setPlaylistIndexFilename(self, filename):
         self.playlist.setPlaylistIndexFilename(filename)
 
+    def setPlaylistLoading(self, filename):
+        self.playlist.loadingItem = filename
+        if filename is None:
+            self.playlistLoadingTimer.stop()
+        else:
+            self.playlistLoadingTimer.start()
+        self.playlist.viewport().update()
+
     def addFileToPlaylist(self, filePath, index=-1):
         if not isURL(filePath):
             self.removePlaylistNote()
@@ -2309,6 +2351,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._syncplayClient = None
         self.returningToSetup = False
         self.torboxDialog = None
+        self.youtubeDialog = None
         self.folderSearchEnabled = True
         self.hideEmptyRooms = False
         self.QtGui = QtGui
