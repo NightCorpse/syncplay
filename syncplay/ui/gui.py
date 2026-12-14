@@ -623,6 +623,13 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def showMessage(self, message, noTimestamp=False, isMotd=False):
         message = str(message)
+        if isMotd:
+            message = re.sub(
+                r"(?m)^[ \t]*The Syncplay latest is available from[ \t]+https?://syncplay\.pl/?[ \t]*\r?$",
+                "", message,
+            ).strip("\r\n")
+            if not message.strip():
+                return
         username = None
         messageWithUsername = re.match(constants.MESSAGE_WITH_USERNAME_REGEX, message, re.UNICODE)
         if messageWithUsername:
@@ -1572,12 +1579,11 @@ class MainWindow(QtWidgets.QMainWindow):
         window.outputbox.setOpenExternalLinks(True)
         window.outputbox.unsetCursor()
         window.outputbox.moveCursor(QtGui.QTextCursor.End)
-        window.outputbox.insertHtml(constants.STYLE_CONTACT_INFO.format(getMessage("contact-label")))
         window.outputbox.moveCursor(QtGui.QTextCursor.End)
         window.outputbox.setCursorWidth(0)
         if not isMacOS(): window.outputbox.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOn)
 
-        window.outputlabel = QtWidgets.QLabel(getMessage("notifications-heading-label"))
+        window.outputlabel = QtWidgets.QLabel(getMessage("chat-label"))
         window.outputlabel.setMinimumHeight(27)
         window.chatInput = QtWidgets.QLineEdit()
         window.chatInput.setMaxLength(constants.MAX_CHAT_MESSAGE_LENGTH)
