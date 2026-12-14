@@ -218,8 +218,9 @@ en = {
 
     "connection-group-title": "Connection settings",
     "host-label": "Server address: ",
-    "name-label":  "Username (optional):",
-    "password-label":  "Server password (if any):",
+    "name-label": "Username:",
+    "username-required-error": "Enter a username to continue.",
+    "password-label": "Server password:",
     "room-label": "Default room: ",
     "roomlist-msgbox-label": "Edit room list (one per line)",
 

@@ -22,14 +22,14 @@ class InvalidConfigValue(Exception):
 class ConfigurationGetter(object):
     def __init__(self):
         self._config = {
-            "host": None,
-            "port": constants.DEFAULT_PORT,
+            "host": constants.DEFAULT_CONNECTION_HOST,
+            "port": constants.DEFAULT_CONNECTION_PORT,
             "name": None,
             "debug": False,
             "forceGuiPrompt": True,
             "noGui": False,
             "noStore": False,
-            "room": "",
+            "room": constants.DEFAULT_ROOM,
             "roomList": [],
             "password": None,
             "playerPath": None,
@@ -205,9 +205,9 @@ class ConfigurationGetter(object):
         ]
 
         self._iniStructure = {
-            "server_data": ["host", "port", "password"],
+            "server_data": ["password"],
             "client_settings": [
-                "name", "room", "roomList",
+                "name", "roomList",
                 "perPlayerArguments", "slowdownThreshold",
                 "rewindThreshold", "fastforwardThreshold",
                 "folderSearchFirstFileTimeout", "folderSearchTimeout", "folderSearchDoubleCheckInterval", "folderSearchWarningThreshold",
@@ -314,6 +314,10 @@ class ConfigurationGetter(object):
             elif self._config[key] == "" or self._config[key] is None:
                 raise InvalidConfigValue(getMessage("empty-value-config-error").format(key.capitalize()))
 
+        self._config["name"] = (self._config["name"] or "").strip()
+        if not self._config["name"]:
+            raise InvalidConfigValue(getMessage("username-required-error"))
+
     def _overrideConfigWithArgs(self, args):
         for key, val in list(vars(args).items()):
             if val:
@@ -413,7 +417,8 @@ class ConfigurationGetter(object):
             if parser.has_section(section):
                 for option in options:
                     if parser.has_option(section, option):
-                        self._config[option] = parser.get(section, option)
+                        value = parser.get(section, option)
+                        self._config[option] = "" if option == "password" and value == "None" else value
 
     def _checkConfig(self):
         try:

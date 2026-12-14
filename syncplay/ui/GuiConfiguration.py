@@ -125,32 +125,6 @@ class ConfigDialog(QtWidgets.QDialog):
     def openHelp(self):
         self.QtGui.QDesktopServices.openUrl(QUrl("https://syncplay.pl/guide/client/"))
 
-    def openRoomsDialog(self):
-        RoomsDialog = QtWidgets.QDialog()
-        RoomsLayout = QtWidgets.QGridLayout()
-        RoomsTextbox = QtWidgets.QPlainTextEdit()
-        RoomsDialog.setWindowTitle(getMessage("roomlist-msgbox-label"))
-        RoomsPlaylistLabel = QtWidgets.QLabel(getMessage("roomlist-msgbox-label"))
-        RoomsTextbox.setLineWrapMode(QtWidgets.QPlainTextEdit.NoWrap)
-        RoomsTextbox.setPlainText(utils.getListAsMultilineString(self.config['roomList']))
-        RoomsLayout.addWidget(RoomsPlaylistLabel, 0, 0, 1, 1)
-        RoomsLayout.addWidget(RoomsTextbox, 1, 0, 1, 1)
-        RoomsButtonBox = QtWidgets.QDialogButtonBox()
-        RoomsButtonBox.setOrientation(Qt.Horizontal)
-        RoomsButtonBox.setStandardButtons(QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel)
-        RoomsButtonBox.accepted.connect(RoomsDialog.accept)
-        RoomsButtonBox.rejected.connect(RoomsDialog.reject)
-        RoomsLayout.addWidget(RoomsButtonBox, 2, 0, 1, 1)
-        RoomsDialog.setLayout(RoomsLayout)
-        RoomsDialog.setModal(True)
-        RoomsDialog.setWindowFlags(RoomsDialog.windowFlags() & ~Qt.WindowContextHelpButtonHint)
-        RoomsDialog.show()
-        result = RoomsDialog.exec_()
-        if result == QtWidgets.QDialog.Accepted:
-            newRooms = utils.convertMultilineStringToList(RoomsTextbox.toPlainText())
-            newRooms = sorted(newRooms)
-            self.relistRoomList(newRooms)
-
     def changedPlayerArgs(self):
         self.perPlayerArgs[self.config["playerPath"]] = utils.parseCommandLineString(self.playerargsTextbox.text())
 
@@ -171,11 +145,6 @@ class ConfigDialog(QtWidgets.QDialog):
                     self.config["lastCheckedForUpdates"] = self.lastCheckedForUpdates.toString("yyyy-MM-d HH:mm:ss.z")
         except:
             self.config["lastCheckedForUpdates"] = None
-
-    def loadSavedPublicServerList(self):
-        settings = QSettings("Syncplay", "Interface")
-        settings.beginGroup("PublicServerList")
-        self.publicServers = settings.value("publicServers", None)
 
     def loadMediaBrowseSettings(self):
         settings = QSettings("Syncplay", "MediaBrowseDialog")
@@ -204,48 +173,6 @@ class ConfigDialog(QtWidgets.QDialog):
         settings.beginGroup("MoreSettings")
         settings.setValue("ShowMoreSettings", morestate)
         settings.endGroup()
-
-    def updateServerList(self):
-        try:
-            servers = utils.getListOfPublicServers()
-        except IOError as e:
-            self.showErrorMessage(e.args[0])
-            return
-        currentServer = self.hostCombobox.currentText()
-        self.hostCombobox.clear()
-        if servers:
-            i = 0
-            for server in servers:
-                self.hostCombobox.addItem(server[1])
-                self.hostCombobox.setItemData(i, server[0], Qt.ToolTipRole)
-                i += 1
-            settings = QSettings("Syncplay", "Interface")
-            settings.beginGroup("PublicServerList")
-            settings.setValue("publicServers", servers)
-        self.hostCombobox.setEditText(currentServer)
-
-    def fillRoomsCombobox(self):
-        previousRoomSelection = self.roomsCombobox.currentText()
-        self.roomsCombobox.clear()
-        for roomListValue in self.config['roomList']:
-            self.roomsCombobox.addItem(roomListValue)
-        self.roomsCombobox.setEditText(previousRoomSelection)
-
-    def relistRoomList(self, newRooms):
-        filteredNewRooms = [room for room in newRooms if room and not room.isspace()]
-        self.config['roomList'] = filteredNewRooms
-        self.fillRoomsCombobox()
-
-    def addRoomToList(self, newRoom=None):
-        if newRoom is None:
-            newRoom = self.roomsCombobox.currentText()
-        if not newRoom:
-            return
-        roomList = self.config['roomList']
-        if newRoom not in roomList:
-            roomList.append(newRoom)
-        roomList = sorted(roomList)
-        self.config['roomList'] = roomList
 
     def showErrorMessage(self, errorMessage):
         QtWidgets.QMessageBox.warning(self, "Syncplay", errorMessage)
@@ -370,6 +297,12 @@ class ConfigDialog(QtWidgets.QDialog):
         self._saveDataAndLeave(False)
 
     def _saveDataAndLeave(self, storeConfiguration=True):
+        username = self.usernameTextbox.text().strip()
+        if not username:
+            self.showErrorMessage(getMessage("username-required-error"))
+            self.usernameTextbox.setFocus()
+            return
+        self.usernameTextbox.setText(username)
         self.config['noStore'] = not storeConfiguration
         if storeConfiguration:
             self.automaticUpdatePromptCheck()
@@ -379,14 +312,8 @@ class ConfigDialog(QtWidgets.QDialog):
         self.config["mediaSearchDirectories"] = utils.convertMultilineStringToList(self.mediasearchTextEdit.toPlainText())
         self.config["trustedDomains"] = utils.convertMultilineStringToList(self.trusteddomainsTextEdit.toPlainText())
 
-        if self.serverpassTextbox.isEnabled():
-            self.config['password'] = self.serverpassTextbox.text()
+        self.config['password'] = self.serverpassTextbox.text()
         self.processWidget(self, lambda w: self.saveValues(w))
-        if self.hostCombobox.currentText():
-            self.config['host'] = self.hostCombobox.currentText() if ":" in self.hostCombobox.currentText() else self.hostCombobox.currentText() + ":" + str(constants.DEFAULT_PORT)
-            self.config['host'] = self.config['host'].replace(" ", "").replace("\t", "").replace("\n", "").replace("\r", "")
-        else:
-            self.config['host'] = None
         self.config['language'] = str(self.languageCombobox.itemData(self.languageCombobox.currentIndex()))
         if self.mediapathTextbox.text() == "":
             self.config['file'] = None
@@ -394,11 +321,6 @@ class ConfigDialog(QtWidgets.QDialog):
             self.config['file'] = os.path.abspath(self.mediapathTextbox.text())
         else:
             self.config['file'] = str(self.mediapathTextbox.text())
-        self.config['publicServers'] = self.publicServerAddresses
-        self.config['room'] = self.roomsCombobox.currentText()
-        if self.config['autosaveJoinsToList']:
-            self.addRoomToList(self.config['room'])
-
         self.pressedclosebutton = False
         self.close()
         self.closed.emit()
@@ -529,73 +451,33 @@ class ConfigDialog(QtWidgets.QDialog):
         if self.datacleared == True:
             error = constants.ERROR_MESSAGE_MARKER + "{}".format(getMessage("gui-data-cleared-notification"))
             self.error = error
-        if config['host'] is None:
-            host = ""
-        elif ":" in config['host'] and '[' not in config['host']:
-            host = config['host']
-        else:
-            host = config['host'] + ":" + str(config['port'])
-
         self.perPlayerArgs = self.config["perPlayerArguments"]
         self.mediaSearchDirectories = self.config["mediaSearchDirectories"]
         self.trustedDomains = self.config["trustedDomains"]
 
         self.connectionSettingsGroup = QtWidgets.QGroupBox(getMessage("connection-group-title"))
-        self.loadSavedPublicServerList()
-        self.hostCombobox = QtWidgets.QComboBox(self)
-        if self.publicServers:
-            i = 0
-            for publicServer in self.publicServers:
-                serverTitle = publicServer[0]
-                serverAddressPort = publicServer[1]
-                self.hostCombobox.addItem(serverAddressPort)
-                self.hostCombobox.setItemData(i, serverTitle, Qt.ToolTipRole)
-                if serverAddressPort not in self.publicServerAddresses:
-                    self.publicServerAddresses.append(serverAddressPort)
-                i += 1
-        self.hostCombobox.setEditable(True)
-        self.hostCombobox.setEditText(host)
-        self.hostLabel = QLabel(getMessage("host-label"), self)
-        self.usernameTextbox = QLineEdit(self)
-
-        self.usernameTextbox.setObjectName("name")
-        self.serverpassLabel = QLabel(getMessage("password-label"), self)
-        self.roomsCombobox = QtWidgets.QComboBox(self)
-        self.roomsCombobox.setEditable(True)
-        caseSensitiveCompleter = QtWidgets.QCompleter(self)
-        caseSensitiveCompleter.setCaseSensitivity(Qt.CaseSensitive)
-        self.roomsCombobox.setCompleter(caseSensitiveCompleter)
-        self.fillRoomsCombobox()
-        self.roomsCombobox.setEditText(config['room'])
         self.usernameLabel = QLabel(getMessage("name-label"), self)
-        self.serverpassTextbox = QLineEdit(self)
-        self.serverpassTextbox.setText(self.storedPassword)
+        self.usernameTextbox = QLineEdit(self)
         self.defaultroomLabel = QLabel(getMessage("room-label"), self)
-        self.editRoomsButton = QtWidgets.QToolButton()
-        self.editRoomsButton.setIcon(QtGui.QIcon(resourcespath + 'bullet_edit_centered.png'))
-        self.editRoomsButton.setObjectName(constants.LOAD_SAVE_MANUALLY_MARKER + "edit-rooms")
-        self.editRoomsButton.released.connect(self.openRoomsDialog)
-        self.hostLabel.setObjectName("host")
-        self.hostCombobox.setObjectName(constants.LOAD_SAVE_MANUALLY_MARKER + "host")
+        self.defaultroomTextbox = QLineEdit(config["room"], self)
+        self.defaultroomTextbox.setDisabled(True)
+        self.serverpassLabel = QLabel(getMessage("password-label"), self)
+        self.serverpassTextbox = QLineEdit(config["password"] or "", self)
+        self.serverpassTextbox.setEchoMode(QLineEdit.Password)
         self.usernameLabel.setObjectName("name")
         self.usernameTextbox.setObjectName("name")
         self.serverpassLabel.setObjectName("password")
         self.serverpassTextbox.setObjectName(constants.LOAD_SAVE_MANUALLY_MARKER + "password")
-        self.hostCombobox.editTextChanged.connect(self.updatePasswordVisibilty)
-        self.hostCombobox.currentIndexChanged.connect(self.updatePasswordVisibilty)
         self.defaultroomLabel.setObjectName("room")
-        self.roomsCombobox.setObjectName("room")
+        self.defaultroomTextbox.setObjectName(constants.LOAD_SAVE_MANUALLY_MARKER + "room")
 
         self.connectionSettingsLayout = QtWidgets.QGridLayout()
-        self.connectionSettingsLayout.addWidget(self.hostLabel, 0, 0)
-        self.connectionSettingsLayout.addWidget(self.hostCombobox, 0, 1)
-        self.connectionSettingsLayout.addWidget(self.serverpassLabel, 1, 0)
-        self.connectionSettingsLayout.addWidget(self.serverpassTextbox, 1, 1)
-        self.connectionSettingsLayout.addWidget(self.usernameLabel, 2, 0)
-        self.connectionSettingsLayout.addWidget(self.usernameTextbox, 2, 1)
-        self.connectionSettingsLayout.addWidget(self.defaultroomLabel, 3, 0)
-        self.connectionSettingsLayout.addWidget(self.editRoomsButton, 3, 2, Qt.AlignRight)
-        self.connectionSettingsLayout.addWidget(self.roomsCombobox, 3, 1)
+        self.connectionSettingsLayout.addWidget(self.usernameLabel, 0, 0)
+        self.connectionSettingsLayout.addWidget(self.usernameTextbox, 0, 1)
+        self.connectionSettingsLayout.addWidget(self.defaultroomLabel, 1, 0)
+        self.connectionSettingsLayout.addWidget(self.defaultroomTextbox, 1, 1)
+        self.connectionSettingsLayout.addWidget(self.serverpassLabel, 2, 0)
+        self.connectionSettingsLayout.addWidget(self.serverpassTextbox, 2, 1)
         self.connectionSettingsLayout.setSpacing(10)
         self.connectionSettingsGroup.setLayout(self.connectionSettingsLayout)
         if isMacOS():
@@ -641,7 +523,6 @@ class ConfigDialog(QtWidgets.QDialog):
         self.mediaplayerSettingsGroup.setLayout(self.mediaplayerSettingsLayout)
 
         maxWidth = max(
-            self.hostLabel.minimumSizeHint().width(),
             self.usernameLabel.minimumSizeHint().width(),
             self.serverpassLabel.minimumSizeHint().width(),
             self.defaultroomLabel.minimumSizeHint().width(),
@@ -650,7 +531,6 @@ class ConfigDialog(QtWidgets.QDialog):
             self.playerargsLabel.minimumSizeHint().width()
         )
 
-        self.hostLabel.setMinimumWidth(maxWidth)
         self.usernameLabel.setMinimumWidth(maxWidth)
         self.serverpassLabel.setMinimumWidth(maxWidth)
         self.defaultroomLabel.setMinimumWidth(maxWidth)
@@ -1307,34 +1187,6 @@ class ConfigDialog(QtWidgets.QDialog):
             settings.clear()
         self.datacleared = True
 
-    def populateEmptyServerList(self):
-        if self.publicServers is None:
-            if self.config["checkForUpdatesAutomatically"] == True:
-                self.updateServerList()
-            else:
-                currentServer = self.hostCombobox.currentText()
-                self.publicServers = constants.FALLBACK_PUBLIC_SYNCPLAY_SERVERS
-                i = 0
-                for server in self.publicServers:
-                    self.hostCombobox.addItem(server[1])
-                    self.hostCombobox.setItemData(i, server[0], Qt.ToolTipRole)
-                    if not server[1] in self.publicServerAddresses:
-                        self.publicServerAddresses.append(server[1])
-                    i += 1
-                self.hostCombobox.setEditText(currentServer)
-
-    def updatePasswordVisibilty(self):
-        if (self.hostCombobox.currentText() == "" and self.serverpassTextbox.text() == "") or str(self.hostCombobox.currentText()) in self.publicServerAddresses:
-            self.serverpassTextbox.setDisabled(True)
-            self.serverpassTextbox.setReadOnly(True)
-            if self.serverpassTextbox.text() != "":
-                self.storedPassword = self.serverpassTextbox.text()
-            self.serverpassTextbox.setText("")
-        else:
-            self.serverpassTextbox.setEnabled(True)
-            self.serverpassTextbox.setReadOnly(False)
-            self.serverpassTextbox.setText(self.storedPassword)
-
     def createMenubar(self):
         self.menuBar = QtWidgets.QMenuBar()
 
@@ -1365,8 +1217,6 @@ class ConfigDialog(QtWidgets.QDialog):
         self.datacleared = False
         self.config['resetConfig'] = False
         self.subitems = {}
-        self.publicServers = None
-        self.publicServerAddresses = []
 
         if self.config['clearGUIData'] == True:
             self.config['clearGUIData'] = False
@@ -1396,7 +1246,6 @@ class ConfigDialog(QtWidgets.QDialog):
         self.mainLayout.setSpacing(0)
         self.mainLayout.setContentsMargins(0, 0, 0, 0)
 
-        self.storedPassword = self.config['password']
         self.addBasicTab()
         self.addFolderTab()
         self.addReadinessTab()
@@ -1416,7 +1265,6 @@ class ConfigDialog(QtWidgets.QDialog):
 
         self.mainLayout.addWidget(self.stackedFrame, 0, 1)
         self.addBottomLayout()
-        self.updatePasswordVisibilty()
 
         if self.getMoreState() == False:
             self.tabListFrame.hide()
@@ -1466,4 +1314,3 @@ class ConfigDialog(QtWidgets.QDialog):
             self.processWidget(self, lambda w: self.loadTooltips(w))
         self.processWidget(self, lambda w: self.loadValues(w))
         self.processWidget(self, lambda w: self.connectChildren(w))
-        self.populateEmptyServerList()

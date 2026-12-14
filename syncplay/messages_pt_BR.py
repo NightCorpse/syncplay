@@ -211,8 +211,9 @@ pt_BR = {
 
     "connection-group-title": "Configurações de conexão",
     "host-label": "Endereço do servidor: ",
-    "name-label": "Nome de usuário (opcional): ",
-    "password-label": "Senha do servidor (se existir): ",
+    "name-label": "Nome de usuário:",
+    "username-required-error": "Digite um nome de usuário para continuar.",
+    "password-label": "Senha do servidor:",
     "room-label": "Sala padrão: ",
     "roomlist-msgbox-label": "Edite a lista de salas (uma por linha)",
 
