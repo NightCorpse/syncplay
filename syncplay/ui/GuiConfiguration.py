@@ -11,7 +11,7 @@ from syncplay.utils import isLinux, isMacOS, isWindows
 from syncplay.utils import resourcespath, posixresourcespath
 
 from syncplay.vendor.Qt import QtCore, QtWidgets, QtGui, __binding__, IsPySide, IsPySide2, IsPySide6
-from syncplay.vendor.Qt.QtCore import Qt, QSettings, QCoreApplication, QSize, QPoint, QUrl, QLine, QEventLoop, Signal
+from syncplay.vendor.Qt.QtCore import Qt, QSettings, QCoreApplication, QSize, QPoint, QLine, QEventLoop, Signal
 from syncplay.vendor.Qt.QtWidgets import QApplication, QLineEdit, QLabel, QCheckBox, QButtonGroup, QRadioButton, QDoubleSpinBox, QSpinBox, QPlainTextEdit
 from syncplay.vendor.Qt.QtGui import QCursor, QIcon, QDesktopServices
 if not IsPySide6:
@@ -71,7 +71,6 @@ class ConfigDialog(QtWidgets.QDialog):
                 self.mediapathTextbox.show()
                 self.mediapathLabel.show()
                 self.mediabrowseButton.show()
-                self.runButton.show()
                 self.saveMoreState(True)
                 self.tabListWidget.setCurrentRow(0)
                 self.ensureTabListIsVisible()
@@ -82,7 +81,6 @@ class ConfigDialog(QtWidgets.QDialog):
                 self.resetButton.hide()
                 self.playerargsTextbox.hide()
                 self.playerargsLabel.hide()
-                self.runButton.hide()
                 if self.mediapathTextbox.text() == "":
                     self.mediapathTextbox.hide()
                     self.mediapathLabel.hide()
@@ -110,9 +108,6 @@ class ConfigDialog(QtWidgets.QDialog):
                 self.setFixedSize(self.sizeHint())
         self.moreToggling = False
         self.setFixedWidth(self.minimumSizeHint().width())
-
-    def openHelp(self):
-        self.QtGui.QDesktopServices.openUrl(QUrl("https://syncplay.pl/guide/client/"))
 
     def changedPlayerArgs(self):
         self.perPlayerArgs[self.config["playerPath"]] = utils.parseCommandLineString(self.playerargsTextbox.text())
@@ -282,17 +277,13 @@ class ConfigDialog(QtWidgets.QDialog):
             self.mediadirectory = os.path.dirname(fileName)
             self.saveMediaBrowseSettings()
 
-    def _runWithoutStoringConfig(self):
-        self._saveDataAndLeave(False)
-
-    def _saveDataAndLeave(self, storeConfiguration=True):
+    def _saveDataAndLeave(self):
         username = self.usernameTextbox.text().strip()
         if not username:
             self.showErrorMessage(getMessage("username-required-error"))
             self.usernameTextbox.setFocus()
             return
         self.usernameTextbox.setText(username)
-        self.config['noStore'] = not storeConfiguration
         self.loadLastUpdateCheckDate()
 
         self.config["perPlayerArguments"] = self.perPlayerArgs
@@ -1049,27 +1040,15 @@ class ConfigDialog(QtWidgets.QDialog):
 
         self.bottomButtonFrame = QtWidgets.QFrame()
         self.bottomButtonLayout = QtWidgets.QHBoxLayout()
-        self.helpButton = QtWidgets.QPushButton(QtGui.QIcon(resourcespath + 'help.png'), getMessage("help-label"))
-        self.helpButton.setObjectName("help")
-        self.helpButton.setMaximumSize(self.helpButton.sizeHint())
-        self.helpButton.released.connect(self.openHelp)
-
         self.resetButton = QtWidgets.QPushButton(QtGui.QIcon(resourcespath + 'cog_delete.png'), getMessage("reset-label"))
         self.resetButton.setMaximumSize(self.resetButton.sizeHint())
         self.resetButton.setObjectName("reset")
         self.resetButton.released.connect(self.resetSettings)
 
         self.runButton = QtWidgets.QPushButton(QtGui.QIcon(resourcespath + 'accept.png'), getMessage("run-label"))
-        self.runButton.released.connect(self._runWithoutStoringConfig)
-        self.runButton = QtWidgets.QPushButton(QtGui.QIcon(resourcespath + 'accept.png'), getMessage("run-label"))
-        self.runButton.pressed.connect(self._runWithoutStoringConfig)
-        self.runButton.setToolTip(getMessage("nostore-tooltip"))
-        self.storeAndRunButton = QtWidgets.QPushButton(QtGui.QIcon(resourcespath + 'accept.png'), getMessage("storeandrun-label"))
-        self.storeAndRunButton.released.connect(self._saveDataAndLeave)
-        self.bottomButtonLayout.addWidget(self.helpButton)
+        self.runButton.released.connect(self._saveDataAndLeave)
         self.bottomButtonLayout.addWidget(self.resetButton)
         self.bottomButtonLayout.addWidget(self.runButton)
-        self.bottomButtonLayout.addWidget(self.storeAndRunButton)
         self.bottomButtonFrame.setLayout(self.bottomButtonLayout)
         if isMacOS():
             self.bottomButtonLayout.setContentsMargins(15, 0, 15, 0)
@@ -1189,7 +1168,6 @@ class ConfigDialog(QtWidgets.QDialog):
             self.clearGUIData()
 
         self.QtWidgets = QtWidgets
-        self.QtGui = QtGui
         self.error = error
         if isWindows():
             resourcespath = utils.findWorkingDir() + "\\resources\\"
@@ -1237,7 +1215,6 @@ class ConfigDialog(QtWidgets.QDialog):
             self.resetButton.hide()
             self.playerargsTextbox.hide()
             self.playerargsLabel.hide()
-            self.runButton.hide()
             if self.mediapathTextbox.text() == "":
                 self.mediapathTextbox.hide()
                 self.mediapathLabel.hide()
@@ -1262,10 +1239,7 @@ class ConfigDialog(QtWidgets.QDialog):
         self.showmoreCheckbox.toggled.connect(self.moreToggled)
 
         self.setLayout(self.mainLayout)
-        if self.config['noStore']:
-            self.runButton.setFocus()
-        else:
-            self.storeAndRunButton.setFocus()
+        self.runButton.setFocus()
         if isMacOS():
             initialHeight = self.connectionSettingsGroup.minimumSizeHint().height()+self.mediaplayerSettingsGroup.minimumSizeHint().height()+self.bottomButtonFrame.minimumSizeHint().height()+50
             if self.error:
