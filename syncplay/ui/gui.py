@@ -17,6 +17,7 @@ from syncplay.messages import getMessage
 from syncplay.players.mpv import MpvPlayer
 from syncplay.ui.consoleUI import ConsoleUI
 from syncplay.ui.TorboxDialog import TorboxDialog
+from syncplay.ui.YoutubeDialog import YoutubeDialog, youtubeIcon
 from syncplay.utils import resourcespath
 from syncplay.utils import isLinux, isWindows, isMacOS
 from syncplay.utils import formatTime, sameFilename, sameFilesize, sameFileduration, RoomPasswordProvider, formatSize, isURL
@@ -665,6 +666,12 @@ class MainWindow(QtWidgets.QMainWindow):
         if self.torboxDialog is None:
             self.torboxDialog = TorboxDialog(self, self._syncplayClient)
         self.torboxDialog.exec_()
+
+    @needsClient
+    def openYoutubeDialog(self):
+        if self.youtubeDialog is None:
+            self.youtubeDialog = YoutubeDialog(self, self._syncplayClient)
+        self.youtubeDialog.exec_()
 
     def setSSLMode(self, sslMode, sslInformation):
         self.sslMode = sslMode
@@ -1777,7 +1784,13 @@ class MainWindow(QtWidgets.QMainWindow):
         window.torboxButton = QtWidgets.QPushButton(QtGui.QIcon(resourcespath + "torbox.png"), "TorBox")
         window.torboxButton.setEnabled(False)
         window.torboxButton.clicked.connect(self.openTorboxDialog)
-        window.playlistLayout.addWidget(window.torboxButton, alignment=Qt.AlignLeft)
+        youtubeButton = QtWidgets.QPushButton(youtubeIcon(), "YouTube")
+        youtubeButton.clicked.connect(self.openYoutubeDialog)
+        catalogButtons = QtWidgets.QHBoxLayout()
+        catalogButtons.addWidget(window.torboxButton)
+        catalogButtons.addWidget(youtubeButton)
+        catalogButtons.addStretch()
+        window.playlistLayout.addLayout(catalogButtons)
         window.playlistGroup.setSizePolicy(QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Preferred)
         window.playlistGroup.setAcceptDrops(True)
         window.playlist = self.PlaylistWidget()
@@ -2309,6 +2322,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._syncplayClient = None
         self.returningToSetup = False
         self.torboxDialog = None
+        self.youtubeDialog = None
         self.folderSearchEnabled = True
         self.hideEmptyRooms = False
         self.QtGui = QtGui
