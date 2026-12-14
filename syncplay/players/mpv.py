@@ -548,7 +548,13 @@ class MpvPlayer(BasePlayer):
         self._client.ui.showDebugMessage("File update")
         self.fileLoaded = True
         self.lastLoadedTime = time.time()
-        self.reactor.callFromThread(self._client.updateFile, self._filename, self._duration, self._filepath)
+        mediaTitle = None
+        if self._filepath and isURL(self._filepath):
+            try:
+                mediaTitle = self._listener.mpvpipe.command("get_property", "media-title")
+            except Exception as e:
+                self._client.ui.showDebugMessage("Could not read mpv media title: {}".format(e))
+        self.reactor.callFromThread(self._client.updateFile, self._filename, self._duration, self._filepath, mediaTitle)
         if not (self._recentlyReset()):
             self._client.ui.showDebugMessage("onFileUpdate setting position to global position: {}".format(self._client.getGlobalPosition()))
             self.reactor.callFromThread(self.setPosition, self._client.getGlobalPosition())

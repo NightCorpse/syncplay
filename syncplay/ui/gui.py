@@ -742,7 +742,8 @@ class MainWindow(QtWidgets.QMainWindow):
                     filedurationitem = QtGui.QStandardItem("({})".format(formatTime(user.file['duration'])))
                     filename = user.file['name']
                     if isURL(filename):
-                        filename = urllib.parse.unquote(filename)
+                        mediaTitle = user.file.get("mediaTitle") if user is currentUser else None
+                        filename = mediaTitle or urllib.parse.unquote(filename)
                     filenameitem = QtGui.QStandardItem(filename)
                     fileSwitchState = self.getFileSwitchState(user.file['name']) if room == currentUser.room else None
                     if fileSwitchState != constants.FILEITEM_SWITCH_NO_SWITCH:

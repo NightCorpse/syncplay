@@ -394,7 +394,7 @@ SYNCPLAY_PUBLIC_SERVER_LIST_URL = "https://syncplay.pl/listpublicservers?{}"  # 
 DEFAULT_TRUSTED_DOMAINS = ["youtube.com", "youtu.be"]
 TRUSTABLE_WEB_PROTOCOLS = ["http", "https"]
 
-PRIVATE_FILE_FIELDS = ["path"]
+PRIVATE_FILE_FIELDS = ["path", "mediaTitle"]
 
 CONSOLE_UI_MODE = "CLI"
 GRAPHICAL_UI_MODE = "GUI"

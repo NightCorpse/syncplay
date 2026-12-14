@@ -565,7 +565,7 @@ class SyncplayClient(object):
             self.ui.showDebugMessage("Fixing file duration to allow for playlist advancement")
             self.userlist.currentUser.file["duration"] = self._playerPosition
 
-    def updateFile(self, filename, duration, path):
+    def updateFile(self, filename, duration, path, mediaTitle=None):
         self.lastUpdatedFileTime = time.time()
         newPath = ""
         if utils.isURL(path):
@@ -584,6 +584,10 @@ class SyncplayClient(object):
             self.fileSwitch.notifyUserIfFileNotInMediaDirectory(filename, path)
         filename, size = self.__executePrivacySettings(filename, size)
         self.userlist.currentUser.setFile(filename, duration, size, path)
+        if utils.isURL(filename) and isinstance(mediaTitle, str):
+            mediaTitle = " ".join(mediaTitle.split())
+            if mediaTitle and not utils.isURL(mediaTitle):
+                self.userlist.currentUser.file["mediaTitle"] = mediaTitle
         self.sendFile()
         self.playlist.changeToPlaylistIndexFromFilename(filename)
         self.playlist.doubleCheckForWatchedPreviousFile()
