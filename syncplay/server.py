@@ -2,6 +2,7 @@ import argparse
 import codecs
 import hashlib
 import os
+import re
 import secrets
 import time
 from string import Template
@@ -105,6 +106,7 @@ class SyncFactory(Factory):
         features["emojiReactions"] = not self.disableChat
         features["torbox"] = self.torboxProxy is not None
         features["playlistQueue"] = True
+        features["playlistLive"] = True
         features["maxChatMessageLength"] = self.maxChatMessageLength
         features["maxUsernameLength"] = self.maxUsernameLength
         features["maxRoomNameLength"] = constants.MAX_ROOM_NAME_LENGTH
@@ -296,6 +298,7 @@ class SyncFactory(Factory):
             nextItem = next((item for item in successors if item in files), files[0] if files and not finished else None)
             nextIndex = files.index(nextItem) if nextItem is not None else None
         owners = room.playlistOwners
+        room.liveItems.intersection_update(files)
         room.playlistOwners = {item: owners[item] if item in owners else watcher
                                for item in files if item in owners or item not in previous}
         Room.setPlaylist(room, files, watcher)
@@ -308,6 +311,11 @@ class SyncFactory(Factory):
         if receiver.supportsFeature("playlistQueue"):
             queue = {"index": index, "revision": room.playlistRevision, "reset": reset,
                      "position": room.getPosition(), "paused": room.isPaused()}
+            if room.getPlaylistItem() in room.liveItems:
+                queue["live"] = True
+                queue["liveStarted"] = room.liveStarted
+                if room.liveStarted:
+                    queue["liveEdge"] = room.liveEdge + time.monotonic() - room.liveStartedAt
             queue["removable"] = [i for i, item in enumerate(room.getPlaylist())
                                   if room.canControl(receiver) and room.playlistOwners.get(item, receiver) is receiver]
             receiver._connector.setPlaylist(username, room.getPlaylist(), queue)
@@ -321,9 +329,45 @@ class SyncFactory(Factory):
         room = watcher.getRoom()
         if reset:
             room.playlistRevision = secrets.token_hex(8)
+            room.liveStarted = False
             Room.setPaused(room, Room.STATE_PAUSED, watcher)
             Room.setPosition(room, 0, watcher)
         self._roomManager.broadcastRoom(watcher, lambda receiver: self.sendPlaylistQueue(receiver, watcher.getName(), reset))
+
+    def addPlaylistLive(self, watcher, item):
+        room = watcher.getRoom()
+        if (not room or not room.canControl(watcher) or not isinstance(item, str)
+                or not re.fullmatch(r"https://www\.youtube\.com/watch\?v=[A-Za-z0-9_-]{11}", item)):
+            return
+        files = room.getPlaylist()
+        if item in files or not playlistIsValid(files + [item]):
+            return
+        room.liveItems.add(item)
+        self.updatePlaylistQueue(watcher, files + [item])
+
+    def startPlaylistLive(self, watcher, payload):
+        room = watcher.getRoom()
+        if not room or not isinstance(payload, dict) or not watcher.supportsFeature("playlistLive"):
+            return
+        active = room.getPlaylistItem()
+        edge = payload.get("edge")
+        if (active not in room.liveItems or payload.get("revision") != room.playlistRevision
+                or not matchesPlaylistFile((watcher.getFile() or {}).get("name"), active)
+                or type(edge) not in (int, float) or not 10 < edge < 172800):
+            return
+        if room.liveStarted:
+            if abs(edge - (room.liveEdge + time.monotonic() - room.liveStartedAt)) <= 30:
+                watcher.liveRevision = room.playlistRevision
+            return
+        if not room.canControl(watcher):
+            return
+        watcher.liveRevision = room.playlistRevision
+        room.liveStarted = True
+        room.liveStartedAt = time.monotonic()
+        room.liveEdge = edge
+        Room.setPosition(room, edge - 10, watcher)
+        Room.setPaused(room, Room.STATE_PLAYING, watcher)
+        self.publishPlaylistQueue(watcher, reset=False)
 
     def playlistEnded(self, watcher, payload):
         room = watcher.getRoom()
@@ -711,6 +755,10 @@ class Room(object):
         self._setBy = None
         self._playlist = []
         self.playlistOwners = {}
+        self.liveItems = set()
+        self.liveStarted = False
+        self.liveStartedAt = 0
+        self.liveEdge = 0
         self._playlistIndex = None
         self.playlistRevision = secrets.token_hex(8)
         self._lastUpdate = time.time()
@@ -768,7 +816,8 @@ class Room(object):
         if self._watchers and age > 1:
             active = self.getPlaylistItem()
             eligible = [w for w in self._watchers.values()
-                        if not active or matchesPlaylistFile((w.getFile() or {}).get("name"), active)]
+                        if not active or (matchesPlaylistFile((w.getFile() or {}).get("name"), active)
+                                          and (active not in self.liveItems or w.liveRevision == self.playlistRevision))]
             if eligible:
                 watcher = min(eligible)
                 if watcher.getPosition() is not None:
@@ -915,6 +964,7 @@ class Watcher(object):
         self.lastReaction = float("-inf")
         self.torboxBusy = False
         self.torboxResolving = False
+        self.liveRevision = None
         self.torboxSources = set()
         self.torboxTicket = None
         self._sendStateTimer = None
@@ -1065,6 +1115,8 @@ class Watcher(object):
         self._lastUpdatedOn = time.time()
         active = self.getRoom().getPlaylistItem()
         filename = (self.getFile() or {}).get("name")
+        if active in self.getRoom().liveItems and self.liveRevision != self.getRoom().playlistRevision:
+            return
         if active and self.supportsFeature("playlistQueue") and not matchesPlaylistFile(filename, active):
             return
         pauseChanged = self.__hasPauseChanged(paused)

@@ -640,6 +640,10 @@ class SyncServerProtocol(JSONCommandProtocol):
                 self._factory.playlistEnded(self._watcher, set_[1])
             elif command == "playlistRemove" and self._logged:
                 self._factory.removePlaylistItem(self._watcher, set_[1])
+            elif command == "playlistAddLive" and self._logged:
+                self._factory.addPlaylistLive(self._watcher, set_[1])
+            elif command == "playlistStartLive" and self._logged:
+                self._factory.startPlaylistLive(self._watcher, set_[1])
 
     def sendSet(self, setting):
         self.sendMessage({"Set": setting})

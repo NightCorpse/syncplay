@@ -267,6 +267,8 @@ class SyncplayClient(object):
         positionBeforeSeek = self._playerPosition
         self._playerPosition = position
         self._playerPaused = paused
+        if self.playlist.waitingForLiveClock() or self.playlist.settlingLiveClock():
+            return
         currentLength = self.userlist.currentUser.file["duration"] if self.userlist.currentUser.file else 0
         if (
             pauseChange and paused and currentLength > constants.PLAYLIST_LOAD_NEXT_FILE_MINIMUM_LENGTH
@@ -375,6 +377,8 @@ class SyncplayClient(object):
         return pauseChange
 
     def getLocalState(self):
+        if self.playlist.waitingForLiveClock() or self.playlist.settlingLiveClock():
+            return None, None, None, None
         paused = self.getPlayerPaused()
         if self._config['dontSlowDownWithMe']:
             position = self.getGlobalPosition()
@@ -509,6 +513,11 @@ class SyncplayClient(object):
         madeChangeOnPlayer = False
         if not paused:
             position += messageAge
+        if self.playlist.waitingForLiveClock():
+            self._globalPaused = paused
+            self._globalPosition = position
+            self._lastGlobalUpdate = time.time()
+            return
         if self._player:
             madeChangeOnPlayer = self._changePlayerStateAccordingToGlobalState(position, paused, doSeek, setBy)
         if madeChangeOnPlayer:
@@ -579,7 +588,7 @@ class SyncplayClient(object):
             self.ui.showDebugMessage("Fixing file duration to allow for playlist advancement")
             self.userlist.currentUser.file["duration"] = self._playerPosition
 
-    def updateFile(self, filename, duration, path, mediaTitle=None):
+    def updateFile(self, filename, duration, path, mediaTitle=None, liveEdge=None):
         self.lastUpdatedFileTime = time.time()
         newPath = ""
         if utils.isURL(path):
@@ -608,8 +617,11 @@ class SyncplayClient(object):
         self.sendFile()
         if self.serverFeatures.get("playlistQueue"):
             if self.playlist.matchesQueueItem(filename):
-                self.setPosition(self.getGlobalPosition())
-                self.setPaused(self.getGlobalPaused())
+                if self.playlist.queueLive:
+                    self.playlist.liveFileLoaded(liveEdge)
+                else:
+                    self.setPosition(self.getGlobalPosition())
+                    self.setPaused(self.getGlobalPaused())
         else:
             self.playlist.changeToPlaylistIndexFromFilename(filename)
         self.playlist.doubleCheckForWatchedPreviousFile()
@@ -750,6 +762,10 @@ class SyncplayClient(object):
         if self.isConnectedAndInARoom() and self.playlist.canRemoveQueueItem(item):
             self._protocol.sendSet({"playlistRemove": item})
 
+    def addPlaylistLive(self, url):
+        if self.isConnectedAndInARoom() and self.serverFeatures.get("playlistLive"):
+            self._protocol.sendSet({"playlistAddLive": url})
+
     def handleTorboxResult(self, result):
         pending = self._torboxRequests.pop(result.get("request"), None)
         if pending:
@@ -875,6 +891,7 @@ class SyncplayClient(object):
         playerClass = self._config["playerClass"]
         features["emojiReactions"] = not self._config["noGui"] and playerClass is not None and issubclass(playerClass, MpvPlayer)
         features["playlistQueue"] = True
+        features["playlistLive"] = True
 
         # Static for this version/release of Syncplay:
         features["featureList"] = True
@@ -961,6 +978,8 @@ class SyncplayClient(object):
             i += 1
 
     def setPosition(self, position):
+        if self.playlist.waitingForLiveClock():
+            return
         if self._lastPlayerUpdate:
             self._lastPlayerUpdate = time.time()
         if self.lastRewindTime is not None and abs(time.time() - self.lastRewindTime) < 1.0 and position > 5:
@@ -1956,6 +1975,11 @@ class SyncplayPlaylist():
         self.queueRoom = None
         self.queueEndSent = None
         self.queueRemovable = None
+        self.queueLive = False
+        self.queueLiveStarted = False
+        self.liveClockReady = False
+        self.liveClockSettlesAt = 0
+        self.liveReference = None
 
     def clearNearEOFMarker(self):
         self.lastNearEOFName = None
@@ -2114,6 +2138,15 @@ class SyncplayPlaylist():
         revision = queue["revision"]
         hadActive = self.queueRoom == room and self._playlistIndex is not None and bool(self._playlist)
         changed = revision != self.queueRevision or self.queueRoom != room
+        liveStarted = bool(queue.get("liveStarted"))
+        startingLive = liveStarted and not self.queueLiveStarted
+        if changed:
+            self.liveClockReady = False
+            self.liveClockSettlesAt = 0
+        self.queueLive = bool(queue.get("live"))
+        self.queueLiveStarted = liveStarted
+        edge = queue.get("liveEdge")
+        self.liveReference = (edge, time.monotonic()) if edge is not None else None
         if files != self._playlist:
             self._updateUndoPlaylistBuffer(newPlaylist=files, newRoom=room)
             self._playlist = files
@@ -2126,7 +2159,7 @@ class SyncplayPlaylist():
         self._client.playlistMayNeedRestoring = False
         self._ui.setPlaylist(files)
         self._ui.setPlaylistIndexFilename(filename)
-        if not changed:
+        if not changed and not startingLive:
             return
         self.queuedIndexFilename = None
         self.clearNearEOFMarker()
@@ -2134,6 +2167,10 @@ class SyncplayPlaylist():
         self._client._globalPosition = queue["position"]
         self._client._globalPaused = queue["paused"]
         self._client._lastGlobalUpdate = time.time()
+        if not changed:
+            if self.liveClockReady:
+                self.alignLiveClock()
+            return
         if filename is None:
             if hadActive or queue["reset"]:
                 self._client.closePlaylistMedia()
@@ -2145,9 +2182,9 @@ class SyncplayPlaylist():
             if self.queueRevision != revision or self._client.getRoom() != room:
                 return
             file = self._client.userlist.currentUser.file
-            if queue["reset"] or not file or not self.matchesQueueItem(file["name"]):
+            if queue["reset"] or (changed and self.queueLive) or not file or not self.matchesQueueItem(file["name"]):
                 self.switchToNewPlaylistIndex(self._playlistIndex)
-            else:
+            elif not self.waitingForLiveClock():
                 self._client.setPosition(self._client.getGlobalPosition())
                 self._client.setPaused(self._client.getGlobalPaused())
 
@@ -2162,6 +2199,37 @@ class SyncplayPlaylist():
 
     def canRemoveQueueItem(self, item):
         return self.queueRemovable is not None and item in self.queueRemovable
+
+    def waitingForLiveClock(self):
+        return self.queueLive and not (self.queueLiveStarted and self.liveClockReady)
+
+    def settlingLiveClock(self):
+        return self.queueLive and time.monotonic() < self.liveClockSettlesAt
+
+    def alignLiveClock(self):
+        client = self._client
+        # Don't publish pre-seek position or pause samples while mpv applies the initial state.
+        self.liveClockSettlesAt = time.monotonic() + constants.MPV_NEWFILE_IGNORE_TIME
+        client.setPosition(client.getGlobalPosition())
+        client._player.setPaused(client.getGlobalPaused(), force=True)
+
+    def liveFileLoaded(self, edge):
+        client = self._client
+        target = client.getGlobalPosition()
+        if (not isinstance(edge, (int, float)) or not 10 < edge < 172800
+                or (self.queueLiveStarted and not edge - 3600 <= target <= edge)):
+            client.ui.showErrorMessage("Não foi possível alinhar esta live com a posição do DVR da sala.")
+            return
+        if self.liveReference:
+            reference, received = self.liveReference
+            if abs(edge - (reference + time.monotonic() - received)) > 30:
+                client.ui.showErrorMessage("A linha do tempo desta live não corresponde à do DVR da sala.")
+                return
+        self.liveClockReady = True
+        if client.isConnectedAndInARoom():
+            client._protocol.sendSet({"playlistStartLive": {"revision": self.queueRevision, "edge": edge}})
+        if self.queueLiveStarted:
+            self.alignLiveClock()
 
     def reportQueueEnd(self):
         client = self._client

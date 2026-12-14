@@ -54,7 +54,8 @@ class MpvPlayer(BasePlayer):
                 "Please use mpv >=0.28.0.")
         playerPath = MpvPlayer.getExpandedPath(playerPath)
         thumbfastPath = "--script-opts-append=thumbfast-mpv_path={}".format(playerPath)
-        return MpvPlayer(client, playerPath, filePath, [*(args or ()), thumbfastPath])
+        indexedLoadfile = ver is None or int(ver.group(1)) > 0 or int(ver.group(2)) >= 38
+        return MpvPlayer(client, playerPath, filePath, [*(args or ()), thumbfastPath], indexedLoadfile)
 
     @staticmethod
     def getStartupArgs(userArgs):
@@ -208,8 +209,8 @@ class MpvPlayer(BasePlayer):
     def setSpeed(self, value):
         self._setProperty('speed', "{:.2f}".format(value))
 
-    def setPaused(self, value):
-        if self._paused == value:
+    def setPaused(self, value, force=False):
+        if self._paused == value and not force:
             self._client.ui.showDebugMessage("Not sending setPaused to mpv as state is already {}".format(value))
             return
         pauseValue = "yes" if value else "no"
@@ -432,7 +433,15 @@ class MpvPlayer(BasePlayer):
 
     def _loadFile(self, filePath):
         self._clearFileLoaded()
-        self._listener.sendLine(['loadfile', filePath], notReadyAfterThis=True)
+        self._liveDvr = self._client.playlist.queueLive and self._client.playlist.matchesQueueItem(filePath)
+        command = ['loadfile', filePath]
+        if self._liveDvr:
+            self.setPaused(True, force=True)
+            command.append('replace')
+            if self._indexedLoadfile:
+                command.append('-1')
+            command.append('rebase-start-time=no')
+        self._listener.sendLine(command, notReadyAfterThis=True)
 
     def closeFile(self):
         self._clearFileLoaded()
@@ -461,6 +470,8 @@ class MpvPlayer(BasePlayer):
                 self._client.ui.showDebugMessage("Setting additional lastResetTime due to stream")
                 self.lastResetTime += constants.STREAM_ADDITIONAL_IGNORE_TIME
         self._loadFile(filePath)
+        if self._liveDvr:
+            return
         if self._paused != self._client.getGlobalPaused():
             self._client.ui.showDebugMessage("Want to set paused to {}".format(self._client.getGlobalPaused()))
         else:
@@ -555,12 +566,19 @@ class MpvPlayer(BasePlayer):
         self.fileLoaded = True
         self.lastLoadedTime = time.time()
         mediaTitle = None
+        liveEdge = None
         if self._filepath and isURL(self._filepath):
             try:
                 mediaTitle = self._listener.mpvpipe.command("get_property", "media-title")
+                if self._liveDvr:
+                    metadata = self._listener.mpvpipe.command("get_property", "metadata") or {}
+                    if metadata.get("ytdl_is_live") == "true":
+                        liveEdge = self._listener.mpvpipe.command("get_property", "duration")
             except Exception as e:
                 self._client.ui.showDebugMessage("Could not read mpv media title: {}".format(e))
-        self.reactor.callFromThread(self._client.updateFile, self._filename, self._duration, self._filepath, mediaTitle)
+        self.reactor.callFromThread(self._client.updateFile, self._filename, self._duration, self._filepath, mediaTitle, liveEdge)
+        if self._liveDvr:
+            return
         if not (self._recentlyReset()):
             self._client.ui.showDebugMessage("onFileUpdate setting position to global position: {}".format(self._client.getGlobalPosition()))
             self.reactor.callFromThread(self.setPosition, self._client.getGlobalPosition())
@@ -579,10 +597,11 @@ class MpvPlayer(BasePlayer):
         )
 
 
-    def __init__(self, client, playerPath, filePath, args):
+    def __init__(self, client, playerPath, filePath, args, indexedLoadfile=True):
         from twisted.internet import reactor
         self.reactor = reactor
         self._client = client
+        self._indexedLoadfile = indexedLoadfile
         self._set_defaults()
 
         self._playerIPCHandler = MPV
@@ -597,6 +616,7 @@ class MpvPlayer(BasePlayer):
         self.quitReason = None
         self.lastLoadedTime = None
         self.fileLoaded = False
+        self._liveDvr = False
         self.delayedFilePath = None
 
     def _create_listener(self, playerPath, filePath, args):

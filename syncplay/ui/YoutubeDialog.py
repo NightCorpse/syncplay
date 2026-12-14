@@ -268,6 +268,7 @@ class YoutubeDialog(QtWidgets.QDialog):
         title = str(entry.get("title") or vid)
         item = QtWidgets.QListWidgetItem()
         item.setData(QtCore.Qt.UserRole, self.watchUrl(vid))
+        item.setData(QtCore.Qt.UserRole + 1, bool(entry.get("live_status") == "is_live" or entry.get("is_live")))
         item.setToolTip(f"<qt>{escape(title)}</qt>")
         self.results.addItem(item)
         card = QtWidgets.QWidget()
@@ -339,6 +340,9 @@ class YoutubeDialog(QtWidgets.QDialog):
         if window.isItemInPlaylist(url):
             self.status.setText("Este vídeo já está na playlist.")
             return
-        window.addStreamToPlaylist(url)
-        window.playlistChangeCheck()
+        if item.data(QtCore.Qt.UserRole + 1) and self.client.serverFeatures.get("playlistLive"):
+            self.client.addPlaylistLive(url)
+        else:
+            window.addStreamToPlaylist(url)
+            window.playlistChangeCheck()
         self.accept()
