@@ -1717,7 +1717,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
         window.playlistGroup = self.PlaylistGroupBox(getMessage("sharedplaylist-label"))
         window.playlistLayout = QtWidgets.QVBoxLayout()
-        window.torboxButton = QtWidgets.QPushButton("TorBox")
+        window.torboxButton = QtWidgets.QPushButton(QtGui.QIcon(resourcespath + "torbox.png"), "TorBox")
         window.torboxButton.setEnabled(False)
         window.torboxButton.clicked.connect(self.openTorboxDialog)
         window.playlistLayout.addWidget(window.torboxButton, alignment=Qt.AlignLeft)

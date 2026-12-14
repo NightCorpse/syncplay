@@ -1,27 +1,38 @@
 from html import escape
 
+from syncplay.utils import resourcespath
 from syncplay.vendor.Qt import QtCore, QtGui, QtNetwork, QtWidgets
 
 
+# TorBox's site palette: https://torbox.app/
 CARD_STYLE = """
-QDialog#torbox { background: #12141b; color: #e9edf5; }
-QDialog#torbox QLabel { color: #e9edf5; background: transparent; }
+QDialog#torbox { background: #0d0f13; color: #f4f7f8; }
+QDialog#torbox QLabel { color: #f4f7f8; background: transparent; }
 QDialog#torbox QLabel#heading { font-size: 26px; font-weight: bold; }
-QDialog#torbox QLabel#secondary { color: #a5afc1; }
-QDialog#torbox QLabel#poster { background: #252938; color: #a5afc1; border-radius: 7px; }
+QDialog#torbox QLabel#sectionHeading { color: #34ba90; font-weight: bold; }
+QDialog#torbox QLabel#secondary { color: #a5adb9; }
+QDialog#torbox QLabel#poster { background: #1e2129; color: #a5adb9; border-radius: 7px; }
 QDialog#torbox QLabel#rating { color: #ffd377; font-weight: bold; }
-QDialog#torbox QFrame#resultsPanel { background: #171a23; border: 1px solid #2e3444; border-radius: 8px; }
-QDialog#torbox QListWidget { background: #171a23; border: 0; outline: 0; }
+QDialog#torbox QFrame#resultsPanel { background: #12141b; border: 1px solid #212a36; border-radius: 10px; }
+QDialog#torbox QListWidget { background: #12141b; border: 0; outline: 0; }
 QDialog#torbox QListWidget::item { border: 1px solid transparent; border-radius: 7px; }
-QDialog#torbox QListWidget::item:selected { background: #292e3d; border-color: #e59b44; }
-QDialog#torbox QScrollBar:horizontal { background: #222735; height: 8px; margin: 0; }
-QDialog#torbox QScrollBar::handle:horizontal { background: #667084; border-radius: 4px; min-width: 26px; }
+QDialog#torbox QListWidget::item:hover { background: #1e2129; }
+QDialog#torbox QListWidget::item:selected { background: #142a25; border-color: #04bf8a; }
+QDialog#torbox QScrollBar:horizontal { background: #1e2129; height: 8px; margin: 0; }
+QDialog#torbox QScrollBar::handle:horizontal { background: #3b5250; border-radius: 4px; min-width: 26px; }
+QDialog#torbox QScrollBar::handle:horizontal:hover { background: #34ba90; }
 QDialog#torbox QScrollBar::add-line:horizontal, QDialog#torbox QScrollBar::sub-line:horizontal { width: 0; }
 QDialog#torbox QLineEdit, QDialog#torbox QPushButton {
-    color: #e9edf5; background: #242937; border: 1px solid #343b4d; border-radius: 6px; padding: 8px 12px;
+    color: #f4f7f8; background: #1e2129; border: 1px solid #212a36; border-radius: 7px; padding: 8px 12px;
 }
-QDialog#torbox QPushButton#primary { background: #e9a34f; color: #211608; font-weight: bold; }
-QDialog#torbox QPushButton:disabled { color: #788194; background: #1b1e27; }
+QDialog#torbox QLineEdit:focus, QDialog#torbox QPushButton:hover:enabled,
+QDialog#torbox QPushButton:focus:enabled { border-color: #04bf8a; }
+QDialog#torbox QPushButton#primary { background: #04bf8a; color: #0d0f13; font-weight: bold; }
+QDialog#torbox QPushButton#primary:hover:enabled { background: #39d4a7; }
+QDialog#torbox QPushButton#primary:pressed:enabled { background: #34ba90; }
+QDialog#torbox QPushButton:disabled, QDialog#torbox QPushButton#primary:disabled {
+    color: #7d8794; background: #161921; border-color: #212a36;
+}
 """
 
 
@@ -38,6 +49,8 @@ class TorboxDialog(QtWidgets.QDialog):
         self.visibleImages = {}
         self.network = QtNetwork.QNetworkAccessManager(self)
         self.setWindowTitle("TorBox")
+        icon = QtGui.QIcon(resourcespath + "torbox.png")
+        self.setWindowIcon(icon)
         self.setObjectName("torbox")
         self.setStyleSheet(CARD_STYLE)
         self.resize(900, 730)
@@ -54,6 +67,8 @@ class TorboxDialog(QtWidgets.QDialog):
         self.selectedList = self.results
         self.moviesHeading = QtWidgets.QLabel("Filmes")
         self.seriesHeading = QtWidgets.QLabel("Séries")
+        self.moviesHeading.setObjectName("sectionHeading")
+        self.seriesHeading.setObjectName("sectionHeading")
         resultsPanel = QtWidgets.QFrame()
         resultsPanel.setObjectName("resultsPanel")
         sections = QtWidgets.QVBoxLayout(resultsPanel)
@@ -63,6 +78,11 @@ class TorboxDialog(QtWidgets.QDialog):
         sections.addWidget(self.seriesResults, 1)
         heading = QtWidgets.QLabel("TorBox")
         heading.setObjectName("heading")
+        logo = QtWidgets.QLabel()
+        logo.setPixmap(icon.pixmap(26, 26))
+        header = QtWidgets.QHBoxLayout()
+        header.addWidget(logo)
+        header.addWidget(heading, 1)
         self.status = QtWidgets.QLabel()
         self.status.setTextFormat(QtCore.Qt.PlainText)
         self.status.setWordWrap(True)
@@ -76,7 +96,7 @@ class TorboxDialog(QtWidgets.QDialog):
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(20, 16, 20, 16)
         layout.setSpacing(10)
-        layout.addWidget(heading)
+        layout.addLayout(header)
         layout.addLayout(bar)
         layout.addWidget(resultsPanel, 1)
         layout.addWidget(self.status)
