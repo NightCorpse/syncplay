@@ -24,7 +24,9 @@
 # Syncplay
 ![GitHub Actions build status](https://github.com/Syncplay/syncplay/workflows/Build/badge.svg)
 
-Solution to synchronize video playback across multiple instances of mpv, VLC, MPC-HC, MPC-BE and mplayer2 over the Internet.
+Solution to synchronize video playback across multiple instances of mpv over the Internet.
+
+This fork uses mpv automatically. On Linux, install `mpv` with your distribution's package manager if it is not already installed; the `.deb` declares it as a dependency. On Windows, the installer and portable package include mpv. If running from source on Windows, install `mpv.exe` on your `PATH`.
 
 ## Official website
 https://syncplay.pl

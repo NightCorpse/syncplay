@@ -4,12 +4,13 @@ import ast
 import codecs
 import re
 import os
+import shutil
 import sys
 from configparser import ConfigParser, DEFAULTSECT
 
 from syncplay import constants, utils, version, milestone
 from syncplay.messages import getMessage, setLanguage, isValidLanguage
-from syncplay.players.playerFactory import PlayerFactory
+from syncplay.players.mpv import MpvPlayer
 from syncplay.utils import isMacOS, isWindows
 
 
@@ -119,7 +120,6 @@ class ConfigurationGetter(object):
             "host",
             "port",
             "room",
-            "playerPath",
             "playerClass",
         ]
 
@@ -207,7 +207,7 @@ class ConfigurationGetter(object):
         self._iniStructure = {
             "server_data": ["host", "port", "password"],
             "client_settings": [
-                "name", "room", "roomList", "playerPath",
+                "name", "room", "roomList",
                 "perPlayerArguments", "slowdownThreshold",
                 "rewindThreshold", "fastforwardThreshold",
                 "folderSearchFirstFileTimeout", "folderSearchTimeout", "folderSearchDoubleCheckInterval", "folderSearchWarningThreshold",
@@ -246,13 +246,14 @@ class ConfigurationGetter(object):
                 "lastCheckedForUpdates"]
         }
 
-        self._playerFactory = PlayerFactory()
-
     def _validateArguments(self):
         if self._config['resetConfig']:
             language = self._config['language']
             checkForUpdatesAutomatically = self._config['checkForUpdatesAutomatically']
-            self._config = self._defaultConfig
+            playerPath = self._config["playerPath"]
+            self._config = self._defaultConfig.copy()
+            self._config["playerPath"] = playerPath
+            self._config["playerClass"] = MpvPlayer
             self._config['language'] = language
             self._config['checkForUpdatesAutomatically'] = checkForUpdatesAutomatically
             raise InvalidConfigValue("*" + getMessage("config-cleared-notification"))
@@ -302,19 +303,7 @@ class ConfigurationGetter(object):
                 self._config[key] = "#FFFFFF"
 
         for key in self._required:
-            if key == "playerPath":
-                player = None
-                if self._config["playerPath"]:
-                    player = self._playerFactory.getPlayerByPath(self._config["playerPath"])
-                if player:
-                    self._config["playerClass"] = player
-                else:
-                    raise InvalidConfigValue(getMessage("player-path-config-error"))
-                playerPathErrors = player.getPlayerPathErrors(
-                    self._config["playerPath"], self._config['file'] if self._config['file'] else None)
-                if playerPathErrors:
-                    raise InvalidConfigValue(playerPathErrors)
-            elif key == "host":
+            if key == "host":
                 self._config["host"], self._config["port"] = self._splitPortAndHost(self._config["host"])
                 hostNotValid = (self._config["host"] == "" or self._config["host"] is None)
                 portNotValid = (_isPortValid(self._config["port"]) == False)
@@ -332,8 +321,6 @@ class ConfigurationGetter(object):
                     key = "forceGuiPrompt"
                 if key == "no_store":
                     key = "noStore"
-                if key == "player_path":
-                    key = "playerPath"
                 if key == "_args":
                     key = "playerArgs"
                 if key == "no_gui":
@@ -450,7 +437,6 @@ class ConfigurationGetter(object):
         else:
             from syncplay.ui.GuiConfiguration import GuiConfiguration
             gc = GuiConfiguration(self._config, error=error)
-            gc.setAvailablePaths(self._playerFactory.getAvailablePlayerPaths())
             gc.run()
             return gc.getProcessedConfiguration()
 
@@ -534,7 +520,6 @@ class ConfigurationGetter(object):
         self._argparser.add_argument('--no-store', action='store_true', help=getMessage("no-store-argument"))
         self._argparser.add_argument('-r', '--room', metavar='room', type=str, nargs='?', help=getMessage("room-argument"))
         self._argparser.add_argument('-p', '--password', metavar='password', type=str, nargs='?', help=getMessage("password-argument"))
-        self._argparser.add_argument('--player-path', metavar='path', type=str, help=getMessage("player-path-argument"))
         self._argparser.add_argument('-psn', metavar='blackhole', type=str, help=argparse.SUPPRESS)
         self._argparser.add_argument('--language', metavar='language', type=str, help=getMessage("language-argument"))
         self._argparser.add_argument('file', metavar='file', type=str, nargs='?', help=getMessage("file-argument"))
@@ -581,6 +566,16 @@ class ConfigurationGetter(object):
                 print(e)
                 print(getMessage("unable-import-gui-error"))
                 self._config['noGui'] = True
+        self._config["playerPath"] = self._findMpv()
+        self._config["playerClass"] = MpvPlayer
+        if not self._config["playerPath"]:
+            bundled = isWindows() and getattr(sys, "frozen", False)
+            message = getMessage("mpv-bundled-missing" if bundled else "mpv-system-missing")
+            if self._config["noGui"] or utils.isWindowsConsole():
+                print(message, file=sys.stderr)
+            else:
+                QtWidgets.QMessageBox.critical(None, "Syncplay", message)
+            sys.exit(1)
         if self._config['file'] and self._config['file'][:2] == "--":
             self._config['playerArgs'].insert(0, self._config['file'])
             self._config['file'] = None
@@ -598,6 +593,17 @@ class ConfigurationGetter(object):
         if self._config['language']:
             setLanguage(self._config['language'])
         return self._config
+
+    @staticmethod
+    def _findMpv():
+        if isWindows():
+            if getattr(sys, "frozen", False):
+                bundledMpv = os.path.join(os.path.dirname(sys.executable), "mpv", "mpv.exe")
+                return bundledMpv if os.path.isfile(bundledMpv) else None
+            return shutil.which("mpv.exe")
+        return shutil.which("mpv") or (
+            shutil.which("/Applications/mpv.app/Contents/MacOS/mpv") if isMacOS() else None
+        )
 
     def getDarkPalette(self, QtGui):
         # Based on https://gist.github.com/lschmierer/443b8e21ad93e2a2d7eb#gistcomment-3503395

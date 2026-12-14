@@ -150,7 +150,8 @@ en = {
 
     "unable-to-start-client-error": "Unable to start client",
 
-    "player-path-config-error": "Player path is not set properly. Supported players are: mpv, mpv.net, VLC, MPC-HC, MPC-BE, mplayer2, and IINA.",
+    "mpv-system-missing": "mpv was not found. Install mpv and make sure it is on your PATH, then reopen Syncplay.",
+    "mpv-bundled-missing": "The bundled mpv is missing. Reinstall Syncplay or extract the complete portable package again.",
     "no-file-path-config-error": "File must be selected before starting your player",
     "no-hostname-config-error": "Hostname can't be empty",
     "invalid-port-config-error": "Port must be valid",
@@ -223,6 +224,7 @@ en = {
     "roomlist-msgbox-label": "Edit room list (one per line)",
 
     "media-setting-title": "Media player settings",
+    "media-player-label": "Media player:",
     "executable-path-label": "Path to media player:",
     "media-path-label": "Path to video (optional):",
     "player-arguments-label": "Player arguments (if any):",

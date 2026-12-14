@@ -27,6 +27,7 @@ except ImportError:
     from py2exe.distutils_buildexe import py2exe
 
 import syncplay
+from ci.bundle_mpv import bundle_mpv
 from syncplay.messages import getMissingStrings, getMessage, getLanguages
 
 try:
@@ -708,6 +709,10 @@ class build_installer(py2exe):
         pruneUnneededLibraries()
         print('*** copying qt plugins ***')
         copyQtPlugins(qt_plugins)
+        print('*** bundling mpv ***')
+        mpv_dir = os.path.join(OUT_DIR, 'mpv')
+        bundle_mpv(mpv_dir)
+        subprocess.run([os.path.join(mpv_dir, 'mpv.com'), '--version'], check=True, timeout=15)
         script = NSISScript()
         script.create()
         print("*** compiling the NSIS setup script ***")

@@ -145,7 +145,8 @@ pt_BR = {
 
     "unable-to-start-client-error": "Não foi possível iniciar o cliente",
 
-    "player-path-config-error": "O caminho até o arquivo executável do reprodutor não está configurado corretamente. Os reprodutores suportados são: mpv, mpv.net, VLC, MPC-HC, MPC-BE, mplayer2 e IINA.",
+    "mpv-system-missing": "O mpv não foi encontrado. Instale o mpv e verifique se ele está no PATH. Depois, reabra o Syncplay.",
+    "mpv-bundled-missing": "O mpv incluso não foi encontrado. Reinstale o Syncplay ou extraia novamente o pacote portátil completo.",
     "no-file-path-config-error": "O arquivo deve ser selecionado antes de iniciar seu reprodutor",
     "no-hostname-config-error": "O endereço do servidor não pode estar vazio",
     "invalid-port-config-error": "A porta deve ser válida",
@@ -216,6 +217,7 @@ pt_BR = {
     "roomlist-msgbox-label": "Edite a lista de salas (uma por linha)",
 
     "media-setting-title": "Configurações do reprodutor de mídia",
+    "media-player-label": "Reprodutor de mídia:",
     "executable-path-label": "Executável do reprodutor:",
     "media-path-label": "Arquivo de vídeo ou URL (opcional):",
     "player-arguments-label": "Argumentos para o reprodutor (opcional):",

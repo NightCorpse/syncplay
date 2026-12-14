@@ -1,21 +1,19 @@
 
 import os
 import sys
-import threading
 from datetime import datetime
 
 from syncplay import constants
 from syncplay import utils
 from syncplay.messages import getMessage, getLanguages, setLanguage, getInitialLanguage
 from syncplay.watched import getDefaultWatchedHistoryExportFilename, WatchedHistoryError, WatchedHistoryImportExportHelper, WatchedHistoryInvalidImportError
-from syncplay.players.playerFactory import PlayerFactory
-from syncplay.utils import isBSD, isLinux, isMacOS, isWindows
-from syncplay.utils import resourcespath, posixresourcespath, playerPathExists
+from syncplay.utils import isLinux, isMacOS, isWindows
+from syncplay.utils import resourcespath, posixresourcespath
 
 from syncplay.vendor.Qt import QtCore, QtWidgets, QtGui, __binding__, IsPySide, IsPySide2, IsPySide6
 from syncplay.vendor.Qt.QtCore import Qt, QSettings, QCoreApplication, QSize, QPoint, QUrl, QLine, QEventLoop, Signal
 from syncplay.vendor.Qt.QtWidgets import QApplication, QLineEdit, QLabel, QCheckBox, QButtonGroup, QRadioButton, QDoubleSpinBox, QSpinBox, QPlainTextEdit
-from syncplay.vendor.Qt.QtGui import QCursor, QIcon, QImage, QDesktopServices
+from syncplay.vendor.Qt.QtGui import QCursor, QIcon, QDesktopServices
 if not IsPySide6:
     try:
         if hasattr(QtCore.Qt, 'AA_EnableHighDpiScaling'):
@@ -34,59 +32,23 @@ class GuiConfiguration:
     def __init__(self, config, error=None, defaultConfig=None):
         self.defaultConfig = defaultConfig
         self.config = config
-        self._availablePlayerPaths = []
         self.error = error
         constants.DEBUG_MODE = config['debug']
 
     def run(self):
         if QCoreApplication.instance() is None:
             self.app = QtWidgets.QApplication(sys.argv)
-        dialog = ConfigDialog(self.config, self._availablePlayerPaths, self.error, self.defaultConfig)
+        dialog = ConfigDialog(self.config, self.error, self.defaultConfig)
         configLoop = QEventLoop()
         dialog.show()
         dialog.closed.connect(configLoop.quit)
         configLoop.exec_()
-
-    def setAvailablePaths(self, paths):
-        self._availablePlayerPaths = paths
 
     def getProcessedConfiguration(self):
         return self.config
 
     class WindowClosed(Exception):
         pass
-
-
-class GetPlayerIconThread(threading.Thread, QtCore.QObject):
-    daemon = True
-    done = QtCore.Signal(str, str)
-
-    def __init__(self):
-        threading.Thread.__init__(self, name='GetPlayerIcon')
-        QtCore.QObject.__init__(self)
-        self.condvar = threading.Condition()
-        self.playerpath = None
-
-    def setPlayerPath(self, playerpath):
-        self.condvar.acquire()
-        was_none = self.playerpath is None
-        self.playerpath = playerpath
-        if was_none:
-            self.condvar.notify()
-        self.condvar.release()
-
-    def run(self):
-        while True:
-            self.condvar.acquire()
-            if self.playerpath is None:
-                self.condvar.wait()
-            playerpath = self.playerpath
-            self.playerpath = None
-            self.condvar.release()
-
-            self.done.emit('spinner.mng', '')
-            iconpath = PlayerFactory().getPlayerIconByPath(playerpath)
-            self.done.emit(iconpath, playerpath)
 
 
 class ConfigDialog(QtWidgets.QDialog):
@@ -189,165 +151,12 @@ class ConfigDialog(QtWidgets.QDialog):
             newRooms = sorted(newRooms)
             self.relistRoomList(newRooms)
 
-    def safenormcaseandpath(self, path):
-        if utils.isURL(path):
-            return path
-        else:
-            return os.path.normcase(os.path.normpath(path))
-
-    def _tryToFillPlayerPath(self, playerpath, playerpathlist):
-        settings = QSettings("Syncplay", "PlayerList")
-        settings.beginGroup("PlayerList")
-        savedPlayers = settings.value("PlayerList", [])
-        if not isinstance(savedPlayers, list):
-            savedPlayers = []
-        else:
-            for i, savedPlayer in enumerate(savedPlayers):
-                savedPlayers[i] = self.safenormcaseandpath(savedPlayer)
-        playerpathlist = list(set(playerpathlist + savedPlayers))
-        settings.endGroup()
-        foundpath = ""
-
-        if playerpath is not None and playerpath != "":
-            if utils.isURL(playerpath):
-                foundpath = playerpath
-                self.executablepathCombobox.addItem(foundpath)
-
-            else:
-                if not playerPathExists(playerpath):
-                    expandedpath = PlayerFactory().getExpandedPlayerPathByPath(playerpath)
-                    if expandedpath is not None and playerPathExists(expandedpath):
-                        playerpath = expandedpath
-                    elif "mpvnet.exe" in playerpath and playerPathExists(playerpath.replace("mpvnet.exe","mpvnet.com")):
-                        self.executablepathCombobox.addItem(playerpath)
-
-                if playerPathExists(playerpath):
-                    foundpath = playerpath
-                    self.executablepathCombobox.addItem(foundpath)
-
-        for path in playerpathlist:
-            if utils.isURL(path):
-                if foundpath == "":
-                    foundpath = path
-                if path != playerpath:
-                    self.executablepathCombobox.addItem(path)
-
-            elif playerPathExists(path) and os.path.normcase(os.path.normpath(path)) != os.path.normcase(os.path.normpath(foundpath)):
-                self.executablepathCombobox.addItem(path)
-                if foundpath == "":
-                    foundpath = path
-
-        if foundpath != "":
-            settings.beginGroup("PlayerList")
-            playerpathlist.append(self.safenormcaseandpath(foundpath))
-            settings.setValue("PlayerList", list(set(playerpathlist)))
-            settings.endGroup()
-        return foundpath
-
-    @QtCore.Slot(str, str)
-    def _updateExecutableIcon(self, iconpath, playerpath):
-        if iconpath is not None and iconpath != "":
-            if iconpath.endswith('.mng'):
-                movie = QtGui.QMovie(resourcespath + iconpath)
-                movie.setCacheMode(QtGui.QMovie.CacheMode.CacheAll)
-                self.executableiconLabel.setMovie(movie)
-                movie.start()
-            else:
-                self.executableiconImage.load(resourcespath + iconpath)
-                self.executableiconLabel.setPixmap(QtGui.QPixmap.fromImage(self.executableiconImage))
-        else:
-            self.executableiconLabel.setPixmap(QtGui.QPixmap.fromImage(QtGui.QImage()))
-        self.updatePlayerArguments(playerpath)
-
-    def updateExecutableIcon(self):
-        """
-        Start getting the icon path in another thread, which will set the GUI
-        icon if valid.
-
-        This is performed outside the main thread because networked players may
-        take a long time to perform their checks and hang the GUI while doing
-        so.
-        """
-        currentplayerpath = str(self.executablepathCombobox.currentText())
-        self._playerProbeThread.setPlayerPath(currentplayerpath)
-
-    def updatePlayerArguments(self, currentplayerpath):
-        argumentsForPath = utils.getPlayerArgumentsByPathAsText(self.perPlayerArgs, currentplayerpath)
-        self.playerargsTextbox.blockSignals(True)
-        self.playerargsTextbox.setText(argumentsForPath)
-        self.playerargsTextbox.blockSignals(False)
-
     def changedPlayerArgs(self):
-        currentplayerpath = self.executablepathCombobox.currentText()
-
-        if currentplayerpath:
-            NewPlayerArgs = utils.parseCommandLineString(self.playerargsTextbox.text()) if self.playerargsTextbox.text() else ""
-            self.perPlayerArgs[self.executablepathCombobox.currentText()] = NewPlayerArgs
+        self.perPlayerArgs[self.config["playerPath"]] = utils.parseCommandLineString(self.playerargsTextbox.text())
 
     def languageChanged(self):
         setLanguage(str(self.languageCombobox.itemData(self.languageCombobox.currentIndex())))
         QtWidgets.QMessageBox.information(self, "Syncplay", getMessage("language-changed-msgbox-label"))
-
-    def browsePlayerpath(self):
-        options = QtWidgets.QFileDialog.Options()
-        defaultdirectory = ""
-        browserfilter = "All files (*)"
-
-        if os.name == 'nt':
-            browserfilter = "Executable files (*.exe);;All files (*)"
-            if "PROGRAMFILES(X86)" in os.environ:
-                defaultdirectory = os.environ["ProgramFiles(x86)"]
-            elif "PROGRAMFILES" in os.environ:
-                defaultdirectory = os.environ["ProgramFiles"]
-            elif "PROGRAMW6432" in os.environ:
-                defaultdirectory = os.environ["ProgramW6432"]
-        elif isLinux():
-            defaultdirectory = "/usr/bin"
-        elif isMacOS():
-            defaultdirectory = "/Applications/"
-        elif isBSD():
-            defaultdirectory = "/usr/local/bin"
-
-        fileName, filtr = QtWidgets.QFileDialog.getOpenFileName(
-            self,
-            "Browse for media player executable",
-            defaultdirectory,
-            browserfilter, "", options)
-        if fileName:
-            if isMacOS() and fileName.endswith('.app'):  # see GitHub issue #91
-                # Mac OS X application bundles contain a Info.plist in the Contents subdirectory of the .app.
-                # This plist file includes the 'CFBundleExecutable' key, which specifies the name of the
-                # executable.  I would have used plistlib here, but since the version of this library in
-                # py < 3.4 can't read from binary plist files it's pretty much useless.  Therefore, let's
-                # play a game of "Guess my executable!"
-
-                # Step 1: get all the executable files.  In a Mac OS X Application bundle, executables are stored
-                # inside <bundle root>/Contents/MacOS.
-                execPath = os.path.join(os.path.normpath(fileName), 'Contents', 'MacOS')
-                execFiles = []
-                for fn in os.listdir(execPath):
-                    fn = os.path.join(execPath, fn)
-                    if os.path.isfile(fn) and os.access(fn, os.X_OK):
-                        execFiles.append(fn)
-
-                # Step 2: figure out which file name looks like the application name
-                baseAppName = os.path.basename(fileName).replace('.app', '').lower()
-                foundExe = False
-                for fn in execFiles:
-                    baseExecName = os.path.basename(fn).lower()
-                    if baseAppName == baseExecName:
-                        fileName = fn
-                        foundExe = True
-                        break
-
-                # Step 3: use the first executable in the list if no executable was found
-                try:
-                    if not foundExe:
-                        fileName = execFiles[0]
-                except IndexError:  # whoops, looks like this .app doesn't contain a executable file at all
-                    pass
-
-            self.executablepathCombobox.setEditText(os.path.normpath(fileName))
 
     def loadLastUpdateCheckDate(self):
         settings = QSettings("Syncplay", "Interface")
@@ -578,7 +387,6 @@ class ConfigDialog(QtWidgets.QDialog):
             self.config['host'] = self.config['host'].replace(" ", "").replace("\t", "").replace("\n", "").replace("\r", "")
         else:
             self.config['host'] = None
-        self.config['playerPath'] = str(self.safenormcaseandpath(self.executablepathCombobox.currentText()))
         self.config['language'] = str(self.languageCombobox.itemData(self.languageCombobox.currentIndex()))
         if self.mediapathTextbox.text() == "":
             self.config['file'] = None
@@ -617,7 +425,8 @@ class ConfigDialog(QtWidgets.QDialog):
         if urls and urls[0].scheme() == 'file':
             dropfilepath = os.path.abspath(str(event.mimeData().urls()[0].toLocalFile()))
             if dropfilepath[-4:].lower() == ".exe":
-                self.executablepathCombobox.setEditText(dropfilepath)
+                event.ignore()
+                return
             else:
                 self.mediapathTextbox.setText(dropfilepath)
                 self.mediapathTextbox.show()
@@ -716,7 +525,6 @@ class ConfigDialog(QtWidgets.QDialog):
 
     def addBasicTab(self):
         config = self.config
-        playerpaths = self.playerpaths
         error = self.error
         if self.datacleared == True:
             error = constants.ERROR_MESSAGE_MARKER + "{}".format(getMessage("gui-data-cleared-notification"))
@@ -795,46 +603,35 @@ class ConfigDialog(QtWidgets.QDialog):
         else:
             self.connectionSettingsGroup.setMaximumHeight(self.connectionSettingsGroup.minimumSizeHint().height())
 
-        self.playerargsTextbox = QLineEdit("", self)
+        self.playerargsTextbox = QLineEdit(
+            utils.getPlayerArgumentsByPathAsText(self.perPlayerArgs, config["playerPath"]), self)
         self.playerargsTextbox.textEdited.connect(self.changedPlayerArgs)
         self.playerargsLabel = QLabel(getMessage("player-arguments-label"), self)
 
         self.mediaplayerSettingsGroup = QtWidgets.QGroupBox(getMessage("media-setting-title"))
-        self.executableiconImage = QtGui.QImage()
-        self.executableiconLabel = QLabel(self)
-        self.executableiconLabel.setFixedWidth(16)
-        self.executableiconLabel.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        self.executablepathCombobox = QtWidgets.QComboBox(self)
-        self.executablepathCombobox.setEditable(True)
-        self.executablepathCombobox.currentIndexChanged.connect(self.updateExecutableIcon)
-        self.executablepathCombobox.setEditText(self._tryToFillPlayerPath(config['playerPath'], playerpaths))
-        self.executablepathCombobox.editTextChanged.connect(self.updateExecutableIcon)
-
-        self.executablepathLabel = QLabel(getMessage("executable-path-label"), self)
-        self.executablebrowseButton = QtWidgets.QPushButton(QtGui.QIcon(resourcespath + 'folder_explore.png'), getMessage("browse-label"))
-        self.executablebrowseButton.clicked.connect(self.browsePlayerpath)
+        self.executablepathLabel = QLabel(getMessage("media-player-label"), self)
+        self.mpvLabel = QLabel("mpv", self)
+        mpvIconLabel = QLabel(self)
+        mpvIconLabel.setPixmap(QIcon(resourcespath + constants.MPV_ICONPATH).pixmap(16, 16))
+        mpvDisplay = QtWidgets.QHBoxLayout()
+        mpvDisplay.setSpacing(10)
+        mpvDisplay.addWidget(self.executablepathLabel)
+        mpvDisplay.addWidget(mpvIconLabel)
+        mpvDisplay.addWidget(self.mpvLabel)
+        mpvDisplay.addStretch()
         self.mediapathTextbox = QLineEdit(config['file'], self)
         self.mediapathLabel = QLabel(getMessage("media-path-label"), self)
         self.mediabrowseButton = QtWidgets.QPushButton(QtGui.QIcon(resourcespath + 'folder_explore.png'), getMessage("browse-label"))
         self.mediabrowseButton.clicked.connect(self.browseMediapath)
 
         self.executablepathLabel.setObjectName("executable-path")
-        self.executablepathCombobox.setObjectName("executable-path")
-        self.executablepathCombobox.setMinimumContentsLength(constants.EXECUTABLE_COMBOBOX_MINIMUM_LENGTH)
-        if not IsPySide6:
-            self.executablepathCombobox.setSizeAdjustPolicy(QtWidgets.QComboBox.AdjustToMinimumContentsLength)
-        else:
-            self.executablepathCombobox.setSizeAdjustPolicy(QtWidgets.QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.mediapathLabel.setObjectName("media-path")
         self.mediapathTextbox.setObjectName(constants.LOAD_SAVE_MANUALLY_MARKER + "media-path")
         self.playerargsLabel.setObjectName("player-arguments")
         self.playerargsTextbox.setObjectName(constants.LOAD_SAVE_MANUALLY_MARKER + "player-arguments")
 
         self.mediaplayerSettingsLayout = QtWidgets.QGridLayout()
-        self.mediaplayerSettingsLayout.addWidget(self.executablepathLabel, 0, 0, 1, 1)
-        self.mediaplayerSettingsLayout.addWidget(self.executableiconLabel, 0, 1, 1, 1)
-        self.mediaplayerSettingsLayout.addWidget(self.executablepathCombobox, 0, 2, 1, 1)
-        self.mediaplayerSettingsLayout.addWidget(self.executablebrowseButton, 0, 3, 1, 1)
+        self.mediaplayerSettingsLayout.addLayout(mpvDisplay, 0, 0, 1, 4)
         self.mediaplayerSettingsLayout.addWidget(self.mediapathLabel, 1, 0, 1, 2)
         self.mediaplayerSettingsLayout.addWidget(self.mediapathTextbox, 1, 2, 1, 1)
         self.mediaplayerSettingsLayout.addWidget(self.mediabrowseButton, 1, 3, 1, 1)
@@ -843,7 +640,6 @@ class ConfigDialog(QtWidgets.QDialog):
         self.mediaplayerSettingsLayout.setSpacing(10)
         self.mediaplayerSettingsGroup.setLayout(self.mediaplayerSettingsLayout)
 
-        iconWidth = self.executableiconLabel.minimumSize().width()+self.mediaplayerSettingsLayout.spacing()
         maxWidth = max(
             self.hostLabel.minimumSizeHint().width(),
             self.usernameLabel.minimumSizeHint().width(),
@@ -854,13 +650,13 @@ class ConfigDialog(QtWidgets.QDialog):
             self.playerargsLabel.minimumSizeHint().width()
         )
 
-        self.hostLabel.setMinimumWidth(maxWidth+iconWidth)
-        self.usernameLabel.setMinimumWidth(maxWidth+iconWidth)
-        self.serverpassLabel.setMinimumWidth(maxWidth+iconWidth)
-        self.defaultroomLabel.setMinimumWidth(maxWidth+iconWidth)
+        self.hostLabel.setMinimumWidth(maxWidth)
+        self.usernameLabel.setMinimumWidth(maxWidth)
+        self.serverpassLabel.setMinimumWidth(maxWidth)
+        self.defaultroomLabel.setMinimumWidth(maxWidth)
         self.executablepathLabel.setMinimumWidth(maxWidth)
-        self.mediapathLabel.setMinimumWidth(maxWidth+iconWidth)
-        self.playerargsLabel.setMinimumWidth(maxWidth+iconWidth)
+        self.mediapathLabel.setMinimumWidth(maxWidth)
+        self.playerargsLabel.setMinimumWidth(maxWidth)
 
         self.showmoreCheckbox = QCheckBox(getMessage("more-title"))
         self.showmoreCheckbox.setObjectName(constants.LOAD_SAVE_MANUALLY_MARKER + "more")
@@ -1563,19 +1359,14 @@ class ConfigDialog(QtWidgets.QDialog):
 
         self.mainLayout.setMenuBar(self.menuBar)
 
-    def __init__(self, config, playerpaths, error, defaultConfig):
+    def __init__(self, config, error, defaultConfig):
         self.config = config
         self.defaultConfig = defaultConfig
-        self.playerpaths = playerpaths
         self.datacleared = False
         self.config['resetConfig'] = False
         self.subitems = {}
         self.publicServers = None
         self.publicServerAddresses = []
-
-        self._playerProbeThread = GetPlayerIconThread()
-        self._playerProbeThread.done.connect(self._updateExecutableIcon)
-        self._playerProbeThread.start()
 
         if self.config['clearGUIData'] == True:
             self.config['clearGUIData'] = False
