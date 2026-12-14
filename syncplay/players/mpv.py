@@ -9,7 +9,7 @@ import threading
 import ast
 import tempfile
 
-from syncplay import constants
+from syncplay import constants, ytdlp
 from syncplay.messages import getMessage
 from syncplay.players.basePlayer import BasePlayer
 from syncplay.utils import getRuntimeDir, isURL, findResourcePath
@@ -614,6 +614,8 @@ class MpvPlayer(BasePlayer):
         self._positionAsk = threading.Event()
         self._pausedAsk = threading.Event()
 
+        if self._listener.ytdlpExecutable:
+            threading.Thread(target=self._listener.updateYtdlp, name="yt-dlp updater", daemon=True).start()
         self._preparePlayer()
 
     def _fileUpdateClearEvents(self):
@@ -634,6 +636,8 @@ class MpvPlayer(BasePlayer):
             self.playerIPCHandler = playerIPCHandler
             self.playerPath = playerPath
             self.mpv_arguments = playerController.getStartupArgs(args)
+            self.ytdlpExecutable = ytdlp.windowsExecutablePath() if isWindows() else None
+            self.ytdlpConfigured = False
             self.mpv_running = True
             self.sendQueue = []
             self.readyToSend = True
@@ -699,6 +703,11 @@ class MpvPlayer(BasePlayer):
                 self.__playerController.reactor.callFromThread(self.__playerController._client.ui.showErrorMessage, self.quitReason, True)
                 self.__playerController.drop()
             self.__process = self.mpvpipe
+            if self.ytdlpExecutable and self.ytdlpExecutable.is_file():
+                try:
+                    self._configureYtdlp()
+                except Exception as e:
+                    playerController._client.ui.showDebugMessage("Could not configure mpv for yt-dlp: {}".format(e))
             #self.mpvpipe.show_text("HELLO WORLD!", 1000)
             threading.Thread.__init__(self, name="MPV Listener")
 
@@ -707,6 +716,21 @@ class MpvPlayer(BasePlayer):
                 # On Windows, mpv expects a named pipe identifier (not a path)
                 return "syncplay-mpv-{0}".format(random.randint(0, 2**48))
             return getRuntimeDir().joinpath("mpv-socket").as_posix()
+
+        def _configureYtdlp(self):
+            option = "ytdl_hook-ytdl_path={};yt-dlp;yt-dlp_x86;youtube-dl".format(self.ytdlpExecutable)
+            self.mpvpipe.command("change-list", "script-opts", "append", option)
+            self.ytdlpConfigured = True
+
+        def updateYtdlp(self):
+            try:
+                ytdlp.updateWindowsExecutable(self.ytdlpExecutable)
+                if not self.ytdlpConfigured:
+                    self._configureYtdlp()
+            except Exception as e:
+                controller = self.__playerController
+                controller.reactor.callFromThread(
+                    controller._client.ui.showDebugMessage, "yt-dlp update failed: {}".format(e))
 
         def __getCwd(self, filePath, env):
             if not filePath:
