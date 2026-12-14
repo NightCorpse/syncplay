@@ -52,7 +52,9 @@ class MpvPlayer(BasePlayer):
             client.ui.showDebugMessage(
                 "This version of mpv is not known to be compatible with changing the OSC visibility. "
                 "Please use mpv >=0.28.0.")
-        return MpvPlayer(client, MpvPlayer.getExpandedPath(playerPath), filePath, args)
+        playerPath = MpvPlayer.getExpandedPath(playerPath)
+        thumbfastPath = "--script-opts-append=thumbfast-mpv_path={}".format(playerPath)
+        return MpvPlayer(client, playerPath, filePath, [*(args or ()), thumbfastPath])
 
     @staticmethod
     def getStartupArgs(userArgs):
@@ -74,8 +76,11 @@ class MpvPlayer(BasePlayer):
                     argName = argToAdd
                     argValue = ""
                 args[argName] = argValue
-        # Put these last so even aliases like --fs cannot override the startup window state.
+        # Keep the fork's player profile and initial window state independent of user arguments.
         for option, value in (
+            ("config-dir", findResourcePath("mpv-profile")),
+            ("osc", "no"),
+            ("hwdec", "auto"),
             ("force-window", "yes"),
             ("fullscreen", "no"),
             ("window-maximized", "no"),

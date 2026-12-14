@@ -13,6 +13,9 @@ APP = ['syncplayClient.py']
 DATA_FILES = [
     ('resources', glob('syncplay/resources/*.png') + glob('syncplay/resources/*.rtf') + glob('syncplay/resources/*.txt') + glob('syncplay/resources/*.lua')),
     ('resources/lua/intf', glob('syncplay/resources/lua/intf/*.lua'))
+] + [
+    (f"resources/mpv-profile/{part}", glob(f"syncplay/resources/mpv-profile/{part}/*"))
+    for part in ("scripts", "script-opts", "fonts", "licenses")
 ]
 OPTIONS = {
     'iconfile': 'syncplay/resources/icon.icns',

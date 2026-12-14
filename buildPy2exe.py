@@ -728,6 +728,10 @@ resources = [
 ]
 resources.extend(guiIcons)
 intf_resources = ["syncplay/resources/lua/intf/syncplay.lua"]
+mpv_profile_resources = [
+    (f"resources/mpv-profile/{part}", glob(f"syncplay/resources/mpv-profile/{part}/*"))
+    for part in ("scripts", "script-opts", "fonts", "licenses")
+]
 
 if QT_BINDING == 'PySide6':
     qt_plugins = ['platforms\\qwindows.dll', 'styles\\qmodernwindowsstyle.dll']
@@ -763,7 +767,7 @@ info = dict(
             'compressed': 1
         }
     },
-    data_files=[("resources", resources), ("resources/lua/intf", intf_resources)],
+    data_files=[("resources", resources), ("resources/lua/intf", intf_resources)] + mpv_profile_resources,
     zipfile="lib/libsync.zip",
     cmdclass={"py2exe": build_installer},
 )

@@ -1,0 +1,10 @@
+ModernZ v0.2.9, including modernz.conf: https://github.com/Samillion/ModernZ/tree/v0.2.9
+Licensed under LGPL v2.1; see ModernZ-LGPL-2.1.txt.
+
+Thumbfast: https://github.com/po5/thumbfast/tree/9deb0733c4e36938cf90e42ddfb7a19a8b2f4641
+Licensed under MPL 2.0; see Thumbfast-MPL-2.0.txt.
+
+Fluent System Icons by Microsoft, adapted to a font by Xurdejl for ModernZ.
+https://github.com/microsoft/fluentui-system-icons
+https://github.com/Samillion/ModernZ/blob/v0.2.9/fluent-system-icons.ttf
+Licensed under MIT; see Fluent-MIT.txt.
