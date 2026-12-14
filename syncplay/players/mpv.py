@@ -139,14 +139,14 @@ class MpvPlayer(BasePlayer):
 
     def displayChatMessage(self, username, message):
         if not self._client._config["chatOutputEnabled"]:
-            messageString = "<{}> {}".format(username, message)
+            messageString = "「{}」 {}".format(username, message)
             messageString = self._sanitizeText(messageString.replace("\\n", "<NEWLINE>")).replace("<NEWLINE>", "\\n")
             duration = int(constants.OSD_DURATION * 1000)
             self._listener.mpvpipe.show_text(messageString, duration, constants.MPLAYER_OSD_LEVEL)
             return
         username = username.replace("\r", "").replace("\n", "").replace("%", "%%")
         message = message.replace("\r", "").replace("\n", "").replace("%", "%%")
-        messageString = "<{}> {}".format(username, message)
+        messageString = "「{}」 {}".format(username, message)
         self._listener.sendLine(["script-message-to", "syncplayintf", "chat", messageString])
 
     def setSpeed(self, value):
