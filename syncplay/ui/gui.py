@@ -1632,6 +1632,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self.console.executeCommand(command)
 
     def sendChatMessage(self):
+        if not self.chatButton.isEnabled():
+            return
         chatText = self.chatInput.text()
         self.chatInput.setText("")
         if chatText != "":
@@ -1643,6 +1645,13 @@ class MainWindow(QtWidgets.QMainWindow):
                     self.executeCommand(command)
                     return
             self._syncplayClient.sendChat(chatText)
+            if not self.chatReactions.isHidden():
+                self.chatButton.setEnabled(False)
+                QtCore.QTimer.singleShot(2000, lambda: self.chatButton.setEnabled(True))
+
+    def startReactionCooldown(self):
+        self.chatReactions.setEnabled(False)
+        QtCore.QTimer.singleShot(600, lambda: self.chatReactions.setEnabled(True))
 
     def addTopLayout(self, window):
         window.topSplit = self.topSplitter(Qt.Horizontal, self)
@@ -1685,6 +1694,7 @@ class MainWindow(QtWidgets.QMainWindow):
         for emoji in ("❤️", "😂", "😮", "🔥", "👏", "😢", "💀", "🍿"):
             button = QtWidgets.QToolButton()
             button.setText(emoji)
+            button.clicked.connect(self.startReactionCooldown)
             reactionsLayout.addWidget(button)
         reactionsLayout.addStretch()
         window.chatReactions.hide()
