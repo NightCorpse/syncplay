@@ -81,6 +81,8 @@ class MpvPlayer(BasePlayer):
             ("config-dir", findResourcePath("mpv-profile")),
             ("osc", "no"),
             ("hwdec", "auto"),
+            ("video-sync", "display-resample"),
+            ("interpolation", "no"),
             ("force-window", "yes"),
             ("fullscreen", "no"),
             ("window-maximized", "no"),

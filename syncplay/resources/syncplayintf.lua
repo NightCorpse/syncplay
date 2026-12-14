@@ -26,6 +26,7 @@ local ROW_HEIGHT = 100
 local chat_format = "{\\fs50}{\an1}"
 local max_scrolling_rows = 100
 local MOVEMENT_PER_SECOND = 200
+local DANMAKU_DURATION = 8
 local TICK_INTERVAL = 0.01
 local CHAT_MODE_CHATROOM = "Chatroom"
 local CHAT_MODE_SUBTITLE = "Subtitle"
@@ -316,12 +317,12 @@ end
 
 function process_chat_item_scrolling(i)
     local timecreated = chat_log[i].timecreated
-    local timedelta = mp.get_time() - timecreated
-    local xpos = CANVAS_WIDTH - (timedelta*MOVEMENT_PER_SECOND)
+    local progress = (mp.get_time() - timecreated) / DANMAKU_DURATION
     local text = chat_log[i].text
     if text ~= '' then
-        local roughlen = string.len(text) * (opts['chatOutputRelativeFontSize']*FONT_SIZE_MULTIPLIER) * 1.5
-        if xpos > (-1*roughlen) then
+        if progress < 1 then
+            local roughlen = string.len(text) * (opts['chatOutputRelativeFontSize']*FONT_SIZE_MULTIPLIER) * 1.5
+            local xpos = CANVAS_WIDTH - progress * (CANVAS_WIDTH + roughlen)
             local row = chat_log[i].row-1+opts['scrollingFirstRowOffset']
             local ypos = opts['chatTopMargin']+(row * (opts['chatOutputRelativeFontSize']*FONT_SIZE_MULTIPLIER))
             return format_scrolling(xpos,ypos,ass_escape(text))
