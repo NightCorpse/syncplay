@@ -1,11 +1,16 @@
 
+import hashlib
+import json
 import os
+import socket
+import ssl
 import sys
 from datetime import datetime
 
+import syncplay
 from syncplay import constants
 from syncplay import utils
-from syncplay.messages import getMessage, getLanguages, setLanguage, getInitialLanguage
+from syncplay.messages import getMessage, getLanguages, setLanguage, getInitialLanguage, messages_en
 from syncplay.watched import getDefaultWatchedHistoryExportFilename, WatchedHistoryError, WatchedHistoryImportExportHelper, WatchedHistoryInvalidImportError
 from syncplay.utils import isLinux, isMacOS, isWindows
 from syncplay.utils import resourcespath, posixresourcespath
@@ -158,8 +163,11 @@ class ConfigDialog(QtWidgets.QDialog):
         settings.setValue("ShowMoreSettings", morestate)
         settings.endGroup()
 
-    def showErrorMessage(self, errorMessage):
-        QtWidgets.QMessageBox.warning(self, "Syncplay", errorMessage)
+    def showErrorMessage(self, errorMessage, critical=False):
+        if critical:
+            QtWidgets.QMessageBox.critical(self, "Syncplay", errorMessage)
+        else:
+            QtWidgets.QMessageBox.warning(self, "Syncplay", errorMessage)
 
     def _getWatchedHistoryDefaultDirectory(self):
         return QStandardPaths.standardLocations(QStandardPaths.DocumentsLocation)[0]
@@ -277,20 +285,113 @@ class ConfigDialog(QtWidgets.QDialog):
             self.mediadirectory = os.path.dirname(fileName)
             self.saveMediaBrowseSettings()
 
+    def _checkServerPassword(self, host, port, username, password, room):
+        authErrors = {
+            getMessage("password-required-server-error"),
+            getMessage("wrong-password-server-error"),
+            messages_en.en["password-required-server-error"],
+            messages_en.en["wrong-password-server-error"],
+        }
+        if not host or not port:
+            return None
+        sock = None
+        try:
+            sock = socket.create_connection((host, int(port)), timeout=5)
+            sock.settimeout(5)
+            buf = b""
+
+            def recvMessage():
+                nonlocal buf
+                while b"\n" not in buf:
+                    chunk = sock.recv(4096)
+                    if not chunk:
+                        return None
+                    buf += chunk
+                line, buf = buf.split(b"\n", 1)
+                return json.loads(line.decode("utf-8", errors="replace").strip())
+
+            def sendMessage(payload):
+                sock.sendall((json.dumps(payload) + "\r\n").encode("utf-8"))
+
+            def sendHello():
+                hello = {
+                    "username": username,
+                    "room": {"name": room or constants.DEFAULT_ROOM},
+                    "version": "1.2.255",
+                    "realversion": syncplay.version,
+                }
+                if password:
+                    hello["password"] = hashlib.md5(password.encode("utf-8")).hexdigest()
+                sendMessage({"Hello": hello})
+
+            sendMessage({"TLS": {"startTLS": "send"}})
+            msg = recvMessage()
+            if msg and "TLS" in msg and str(msg["TLS"].get("startTLS", "")).lower() == "true":
+                ctx = ssl.create_default_context()
+                sock = ctx.wrap_socket(sock, server_hostname=host)
+                sock.settimeout(5)
+                sendHello()
+                msg = recvMessage()
+            elif msg and "TLS" in msg:
+                sendHello()
+                msg = recvMessage()
+            elif msg and "Error" in msg and "startTLS" in str(msg["Error"].get("message", "")):
+                sendHello()
+                msg = recvMessage()
+
+            if msg and "Error" in msg:
+                err = str(msg["Error"].get("message", ""))
+                if err in authErrors:
+                    if err in (getMessage("wrong-password-server-error"), messages_en.en["wrong-password-server-error"]):
+                        return ("critical", getMessage("wrong-password-server-error"))
+                    return ("warning", getMessage("password-required-server-error"))
+        except (OSError, socket.error):
+            return ("critical", getMessage("connection-failed-notification"))
+        except Exception:
+            return None
+        finally:
+            if sock is not None:
+                try:
+                    sock.close()
+                except Exception:
+                    pass
+        return None
+
     def _saveDataAndLeave(self):
         username = self.usernameTextbox.text().strip()
         if not username:
             self.showErrorMessage(getMessage("username-required-error"))
             self.usernameTextbox.setFocus()
             return
+        password = self.serverpassTextbox.text()
+        if not password:
+            self.showErrorMessage(getMessage("password-required-server-error"))
+            self.serverpassTextbox.setFocus()
+            return
         self.usernameTextbox.setText(username)
+        self.runButton.setEnabled(False)
+        QApplication.processEvents()
+        try:
+            checkError = self._checkServerPassword(
+                self.config.get("host"), self.config.get("port"),
+                username, password, self.config.get("room"),
+            )
+        finally:
+            self.runButton.setEnabled(True)
+        if checkError:
+            level, message = checkError
+            self.showErrorMessage(message, critical=(level == "critical"))
+            if message == getMessage("wrong-password-server-error"):
+                self.serverpassTextbox.setFocus()
+                self.serverpassTextbox.selectAll()
+            return
         self.loadLastUpdateCheckDate()
 
         self.config["perPlayerArguments"] = self.perPlayerArgs
         self.config["mediaSearchDirectories"] = utils.convertMultilineStringToList(self.mediasearchTextEdit.toPlainText())
         self.config["trustedDomains"] = utils.convertMultilineStringToList(self.trusteddomainsTextEdit.toPlainText())
 
-        self.config['password'] = self.serverpassTextbox.text()
+        self.config['password'] = password
         self.processWidget(self, lambda w: self.saveValues(w))
         self.config['language'] = str(self.languageCombobox.itemData(self.languageCombobox.currentIndex()))
         if self.mediapathTextbox.text() == "":
