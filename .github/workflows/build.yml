@@ -115,8 +115,45 @@ jobs:
           }
           Stop-Process -Id $process.Id -Force
 
+      - name: Build single-file portable exe
+        shell: pwsh
+        run: |
+          $ver = $env:VER
+          $portableDir = "syncplay_v${ver}_onefile"
+          Copy-Item -Recurse -Force "syncplay_v${ver}" $portableDir
+          Remove-Item -Force -ErrorAction SilentlyContinue "$portableDir\syncplay-nightly.ini"
+          @"
+          !include "FileFunc.nsh"
+          Unicode true
+          Name "Syncplay Nightly $ver"
+          OutFile "Syncplay-Nightly-$ver-x64-Portable.exe"
+          Icon "syncplay\resources\icon.ico"
+          RequestExecutionLevel user
+          SilentInstall silent
+          SetCompressor /SOLID lzma
+          Section ""
+            InitPluginsDir
+            SetOutPath "`$PLUGINSDIR"
+            File /r "$portableDir\*.*"
+            `${GetParameters} `$R0
+            ExecWait '"`$PLUGINSDIR\Syncplay.exe" `$R0'
+          SectionEnd
+          "@ | Set-Content -Encoding UTF8 "portable_sfx.nsi"
+          $makensis = (Get-Command makensis.exe -ErrorAction SilentlyContinue)?.Source
+          if (-not $makensis) { $makensis = "C:\Program Files (x86)\NSIS\makensis.exe" }
+          & $makensis "portable_sfx.nsi"
+          if ($LASTEXITCODE -ne 0) { throw "NSIS portable build failed with code $LASTEXITCODE" }
+          Remove-Item -Recurse -Force $portableDir, "portable_sfx.nsi"
+
       - name: Prepare for deployment
         run: dir
+
+      - name: Deploy portable single-file exe
+        uses: actions/upload-artifact@v6
+        with:
+          name: Syncplay-Nightly-${{ env.VER }}-x64-Portable.exe
+          path: |
+            Syncplay-Nightly-${{ env.VER }}-x64-Portable.exe
 
       - name: Deploy portable
         uses: actions/upload-artifact@v6

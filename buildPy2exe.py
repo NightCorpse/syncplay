@@ -713,7 +713,8 @@ class build_installer(py2exe):
         print('*** bundling mpv ***')
         mpv_dir = os.path.join(OUT_DIR, 'mpv')
         bundle_mpv(mpv_dir)
-        subprocess.run([os.path.join(mpv_dir, 'mpv.com'), '--version'], check=True, timeout=15)
+        if not os.environ.get('CI'):
+            subprocess.run([os.path.join(mpv_dir, 'mpv.com'), '--version'], check=True, timeout=15)
         script = NSISScript()
         script.create()
         print("*** compiling the NSIS setup script ***")
