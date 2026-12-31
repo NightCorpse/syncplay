@@ -699,6 +699,9 @@ class MpvPlayer(BasePlayer):
             env = os.environ.copy()
             if 'TERM' in env:
                 del env['TERM']
+            if os.environ.get('APPIMAGE') or os.environ.get('APPDIR'):
+                for var in ('LD_LIBRARY_PATH', 'PYTHONHOME', 'PYTHONPATH'):
+                    env.pop(var, None)
             # On macOS, youtube-dl requires system python to run. Set the environment
             # to allow that version of python to be executed in the mpv subprocess.
             if isMacOS():

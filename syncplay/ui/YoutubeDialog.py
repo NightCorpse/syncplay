@@ -1,5 +1,6 @@
 from html import escape
 import json
+import os
 import re
 import shutil
 import sys
@@ -194,6 +195,11 @@ class YoutubeDialog(QtWidgets.QDialog):
             first = (page - 1) * PAGE_SIZE + 1
             args += ["--flat-playlist", "--playlist-items", f"{first}:{first + PAGE_SIZE}"]
             target = f"ytsearch{MAX_PAGES * PAGE_SIZE}:{self.query}"
+        if os.environ.get("APPIMAGE") or os.environ.get("APPDIR"):
+            env = QtCore.QProcessEnvironment.systemEnvironment()
+            for var in ("LD_LIBRARY_PATH", "PYTHONHOME", "PYTHONPATH"):
+                env.remove(var)
+            self.process.setProcessEnvironment(env)
         self.timeout.start(30000)
         self.process.start(executable, args + ["--", target])
 
