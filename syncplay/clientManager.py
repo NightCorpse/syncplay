@@ -19,9 +19,15 @@ class SyncplayClientManager(object):
             interface.addClient(syncplayClient)
             syncplayClient.start(config['host'], config['port'])
             if getattr(interface, "returningToSetup", False):
-                command = [sys.executable]
-                if not getattr(sys, "frozen", False):
-                    command.append(os.path.abspath(sys.argv[0]))
+                appimage = os.environ.get("APPIMAGE")
+                if appimage:
+                    command = [appimage]
+                elif getattr(sys, "frozen", False):
+                    command = [sys.executable]
+                elif os.path.basename(sys.argv[0]) == "ep_client.py":
+                    command = [sys.executable, "-m", "syncplay.ep_client"]
+                else:
+                    command = [sys.executable, os.path.abspath(sys.argv[0])]
                 subprocess.Popen(command + sys.argv[1:], env=dict(
                     os.environ, SYNCPLAY_RETURN_TO_SETUP="1", PYINSTALLER_RESET_ENVIRONMENT="1"))
         else:
