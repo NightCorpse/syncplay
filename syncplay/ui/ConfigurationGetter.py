@@ -204,8 +204,12 @@ class ConfigurationGetter(object):
 
         self._iniStructure = {
             "server_data": ["password"],
+            "client_settings": ["name"],
+        }
+
+        self._qsettingsStructure = {
             "client_settings": [
-                "name", "roomList",
+                "roomList",
                 "perPlayerArguments", "slowdownThreshold",
                 "rewindThreshold", "fastforwardThreshold",
                 "folderSearchFirstFileTimeout", "folderSearchTimeout", "folderSearchDoubleCheckInterval", "folderSearchWarningThreshold",
@@ -234,8 +238,7 @@ class ConfigurationGetter(object):
                 "chatOutputFontWeight", "chatOutputFontUnderline",
                 "chatOutputMode", "chatMaxLines",
                 "chatTopMargin", "chatLeftMargin",
-                "chatBottomMargin", "chatDirectInput",
-                "chatMoveOSD", "chatOSDMargin",
+                "chatBottomMargin", "chatMoveOSD", "chatOSDMargin",
                 "notificationTimeout", "alertTimeout",
                 "chatTimeout", "chatOutputEnabled"],
             "general": [
@@ -246,11 +249,16 @@ class ConfigurationGetter(object):
     def _validateArguments(self):
         if self._config['resetConfig']:
             language = self._config['language']
+            name = self._config['name']
+            password = self._config['password']
             playerPath = self._config["playerPath"]
             self._config = self._defaultConfig.copy()
+            self._config["name"] = name
+            self._config["password"] = password
             self._config["playerPath"] = playerPath
             self._config["playerClass"] = MpvPlayer
             self._config['language'] = language
+            self._saveQSettingsConfig()
             raise InvalidConfigValue("*" + getMessage("config-cleared-notification"))
 
         if not isValidLanguage(self._config['language']):
@@ -400,6 +408,39 @@ class ConfigurationGetter(object):
             os.mkdir(path, 0o700)
         return path
 
+    def _getQSettings(self):
+        try:
+            from syncplay.vendor.Qt.QtCore import QSettings
+            return QSettings(constants.QSETTINGS_ORGANIZATION, "Configuration")
+        except Exception:
+            return None
+
+    def _loadQSettingsConfig(self):
+        settings = self._getQSettings()
+        if settings is None:
+            return
+        for section, options in list(self._qsettingsStructure.items()):
+            settings.beginGroup(section)
+            for option in options:
+                if settings.contains(option):
+                    value = settings.value(option)
+                    if value is not None:
+                        self._config[option] = str(value)
+            settings.endGroup()
+
+    def _saveQSettingsConfig(self):
+        if self._config['noStore']:
+            return
+        settings = self._getQSettings()
+        if settings is None:
+            return
+        for section, options in list(self._qsettingsStructure.items()):
+            settings.beginGroup(section)
+            for option in options:
+                settings.setValue(option, str(self._config[option]))
+            settings.endGroup()
+        settings.sync()
+
     def _parseConfigFile(self, iniPath, createConfig=True):
         parser = SafeConfigParserUnicode(strict=False)
         if not os.path.isfile(iniPath):
@@ -407,13 +448,14 @@ class ConfigurationGetter(object):
                 open(iniPath, 'w').close()
             else:
                 return
-        parser.read_file(codecs.open(iniPath, "r", "utf_8_sig"))
+        with codecs.open(iniPath, "r", "utf_8_sig") as fp:
+            parser.read_file(fp)
         for section, options in list(self._iniStructure.items()):
             if parser.has_section(section):
                 for option in options:
                     if parser.has_option(section, option):
                         value = parser.get(section, option)
-                        self._config[option] = "" if option == "password" and value == "None" else value
+                        self._config[option] = "" if option in ("name", "password") and value == "None" else value
 
     def _checkConfig(self):
         try:
@@ -440,29 +482,29 @@ class ConfigurationGetter(object):
             gc.run()
             return gc.getProcessedConfiguration()
 
-    def __wasOptionChanged(self, parser, section, option):
-        if parser.has_option(section, option):
-            if parser.get(section, option) != str(self._config[option]):
-                return True
-        else:
-            return True
-
     def _saveConfig(self, iniPath):
-        changed = False
         if self._config['noStore']:
             return
+        existing = SafeConfigParserUnicode(strict=False)
+        if os.path.isfile(iniPath):
+            with codecs.open(iniPath, "r", "utf_8_sig") as fp:
+                existing.read_file(fp)
         parser = SafeConfigParserUnicode(strict=False)
-        parser.read_file(codecs.open(iniPath, "r", "utf_8_sig"))
+        changed = list(existing.sections()) != list(self._iniStructure.keys())
         for section, options in list(self._iniStructure.items()):
-            if not parser.has_section(section):
-                parser.add_section(section)
+            parser.add_section(section)
+            if existing.has_section(section) and list(existing.options(section)) != [opt.lower() for opt in options]:
                 changed = True
             for option in options:
-                if self.__wasOptionChanged(parser, section, option):
+                raw = self._config[option]
+                val = "" if raw is None else str(raw)
+                if not existing.has_option(section, option) or existing.get(section, option) != val:
                     changed = True
-                parser.set(section, option, str(self._config[option]).replace('%', '%%'))
-        if changed:
-            parser.write(codecs.open(iniPath, "wb", "utf_8_sig"))
+                parser.set(section, option, val.replace('%', '%%'))
+        if changed or not os.path.isfile(iniPath):
+            with codecs.open(iniPath, "wb", "utf_8_sig") as fp:
+                parser.write(fp)
+        self._saveQSettingsConfig()
 
     def _forceGuiPrompt(self):
         from syncplay.ui.GuiConfiguration import GuiConfiguration
@@ -503,6 +545,7 @@ class ConfigurationGetter(object):
         iniPath = self._getConfigurationFilePath()
         self._config['configPath'] = iniPath
         self._config['configDir'] = os.path.dirname(os.path.abspath(iniPath))
+        self._loadQSettingsConfig()
         self._parseConfigFile(iniPath)
         #
         # Watch out for the method self._overrideConfigWithArgs when you're adding custom multi-word command line arguments
@@ -632,6 +675,7 @@ class ConfigurationGetter(object):
     def setConfigOption(self, option, value):
         path = self._getConfigurationFilePath()
         backup = self._config.copy()
+        self._loadQSettingsConfig()
         self._parseConfigFile(path)
         self._config[option] = value
         backup[option] = value

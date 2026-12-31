@@ -1283,13 +1283,13 @@ class MainWindow(QtWidgets.QMainWindow):
         self.saveSettings()
 
     def loadMediaBrowseSettings(self):
-        settings = QSettings("Syncplay", "MediaBrowseDialog")
+        settings = QSettings(constants.QSETTINGS_ORGANIZATION, "MediaBrowseDialog")
         settings.beginGroup("MediaBrowseDialog")
         self.mediadirectory = settings.value("mediadir", "")
         settings.endGroup()
 
     def saveMediaBrowseSettings(self):
-        settings = QSettings("Syncplay", "MediaBrowseDialog")
+        settings = QSettings(constants.QSETTINGS_ORGANIZATION, "MediaBrowseDialog")
         settings.beginGroup("MediaBrowseDialog")
         settings.setValue("mediadir", self.mediadirectory)
         settings.endGroup()
@@ -2286,7 +2286,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.playlist.remove_selected_items()
 
     def saveSettings(self):
-        settings = QSettings("Syncplay", "MainWindow")
+        settings = QSettings(constants.QSETTINGS_ORGANIZATION, "MainWindow")
         settings.beginGroup("MainWindow")
         settings.setValue("size", self.size())
         settings.setValue("pos", self.pos())
@@ -2296,7 +2296,7 @@ class MainWindow(QtWidgets.QMainWindow):
         settings.setValue("autoplayChecked", self.autoplayPushButton.isChecked())
         settings.setValue("autoplayMinUsers", self.autoplayThresholdSpinbox.value())
         settings.endGroup()
-        settings = QSettings("Syncplay", "Interface")
+        settings = QSettings(constants.QSETTINGS_ORGANIZATION, "Interface")
         settings.beginGroup("Update")
         settings.setValue("lastCheckedQt", self.lastCheckedForUpdates)
         settings.endGroup()
@@ -2306,7 +2306,7 @@ class MainWindow(QtWidgets.QMainWindow):
         settings.endGroup()
 
     def loadSettings(self):
-        settings = QSettings("Syncplay", "MainWindow")
+        settings = QSettings(constants.QSETTINGS_ORGANIZATION, "MainWindow")
         settings.beginGroup("MainWindow")
         self.resize(settings.value("size", QSize(700, 500)))
         movePos = settings.value("pos", QPoint(200, 200))
@@ -2334,7 +2334,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.autoplayThresholdSpinbox.setValue(int(settings.value("autoplayMinUsers", 2)))
         self.autoplayThresholdSpinbox.blockSignals(False)
         settings.endGroup()
-        settings = QSettings("Syncplay", "Interface")
+        settings = QSettings(constants.QSETTINGS_ORGANIZATION, "Interface")
         settings.beginGroup("Update")
         self.lastCheckedForUpdates = settings.value("lastCheckedQt", None)
         settings.endGroup()

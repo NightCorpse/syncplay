@@ -117,7 +117,7 @@ class ConfigDialog(QtWidgets.QDialog):
         QtWidgets.QMessageBox.information(self, "Syncplay", getMessage("language-changed-msgbox-label"))
 
     def loadLastUpdateCheckDate(self):
-        settings = QSettings("Syncplay", "Interface")
+        settings = QSettings(constants.QSETTINGS_ORGANIZATION, "Interface")
         settings.beginGroup("Update")
         try:
             self.lastCheckedForUpdates = settings.value("lastCheckedQt", None)
@@ -131,19 +131,19 @@ class ConfigDialog(QtWidgets.QDialog):
             self.config["lastCheckedForUpdates"] = None
 
     def loadMediaBrowseSettings(self):
-        settings = QSettings("Syncplay", "MediaBrowseDialog")
+        settings = QSettings(constants.QSETTINGS_ORGANIZATION, "MediaBrowseDialog")
         settings.beginGroup("MediaBrowseDialog")
         self.mediadirectory = settings.value("mediadir", "")
         settings.endGroup()
 
     def saveMediaBrowseSettings(self):
-        settings = QSettings("Syncplay", "MediaBrowseDialog")
+        settings = QSettings(constants.QSETTINGS_ORGANIZATION, "MediaBrowseDialog")
         settings.beginGroup("MediaBrowseDialog")
         settings.setValue("mediadir", self.mediadirectory)
         settings.endGroup()
 
     def getMoreState(self):
-        settings = QSettings("Syncplay", "MoreSettings")
+        settings = QSettings(constants.QSETTINGS_ORGANIZATION, "MoreSettings")
         settings.beginGroup("MoreSettings")
         morestate = str.lower(str(settings.value("ShowMoreSettings", "false")))
         settings.endGroup()
@@ -153,7 +153,7 @@ class ConfigDialog(QtWidgets.QDialog):
             return False
 
     def saveMoreState(self, morestate):
-        settings = QSettings("Syncplay", "MoreSettings")
+        settings = QSettings(constants.QSETTINGS_ORGANIZATION, "MoreSettings")
         settings.beginGroup("MoreSettings")
         settings.setValue("ShowMoreSettings", morestate)
         settings.endGroup()
@@ -1102,13 +1102,16 @@ class ConfigDialog(QtWidgets.QDialog):
         self.setFixedWidth(self.minimumSizeHint().width())
 
     def clearGUIData(self, leaveMore=False):
-        settings = QSettings("Syncplay", "PlayerList")
+        if leaveMore:
+            settings = QSettings(constants.QSETTINGS_ORGANIZATION, "Configuration")
+            settings.clear()
+        settings = QSettings(constants.QSETTINGS_ORGANIZATION, "PlayerList")
         settings.clear()
-        settings = QSettings("Syncplay", "MediaBrowseDialog")
+        settings = QSettings(constants.QSETTINGS_ORGANIZATION, "MediaBrowseDialog")
         settings.clear()
-        settings = QSettings("Syncplay", "MainWindow")
+        settings = QSettings(constants.QSETTINGS_ORGANIZATION, "MainWindow")
         settings.clear()
-        settings = QSettings("Syncplay", "Interface")
+        settings = QSettings(constants.QSETTINGS_ORGANIZATION, "Interface")
         settings.beginGroup("Update")
         settings.setValue("lastChecked", None)
         settings.setValue("lastCheckedQt", None)
@@ -1117,7 +1120,7 @@ class ConfigDialog(QtWidgets.QDialog):
         settings.setValue("publicServers", None)
         settings.endGroup()
         if not leaveMore:
-            settings = QSettings("Syncplay", "MoreSettings")
+            settings = QSettings(constants.QSETTINGS_ORGANIZATION, "MoreSettings")
             settings.clear()
         self.datacleared = True
 

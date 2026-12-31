@@ -477,11 +477,11 @@ NSIS_SCRIPT_TEMPLATE = r"""
     WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Syncplay" "NoModify" 1
     WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Syncplay" "NoRepair" 1
     WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Syncplay" "EstimatedSize" "$$SizeHex"
-    WriteINIStr $$APPDATA\syncplay.ini general language $$(^SyncplayLanguage)
+    WriteRegStr HKCU "Software\SyncplayNightly\Configuration\general" "language" $$(^SyncplayLanguage)
     $${If} $$CheckBox_AutomaticUpdates_State == $${BST_CHECKED}
-        WriteINIStr $$APPDATA\syncplay.ini general CheckForUpdatesAutomatically "True"
+        WriteRegStr HKCU "Software\SyncplayNightly\Configuration\general" "checkForUpdatesAutomatically" "True"
     $${Else}
-        WriteINIStr $$APPDATA\syncplay.ini general CheckForUpdatesAutomatically "False"
+        WriteRegStr HKCU "Software\SyncplayNightly\Configuration\general" "checkForUpdatesAutomatically" "False"
     $${EndIf}
   FunctionEnd
 
@@ -582,10 +582,11 @@ NSIS_SCRIPT_TEMPLATE = r"""
     RMDir $$INSTDIR
 
     $${If} $$Uninst_CheckBox_Config_State == $${BST_CHECKED}
-      IfFileExists "$$APPDATA\.syncplay" 0 +2
-      Delete $$APPDATA\.syncplay
-      IfFileExists "$$APPDATA\syncplay.ini" 0 +2
-      Delete $$APPDATA\syncplay.ini
+      IfFileExists "$$APPDATA\.syncplay-nightly" 0 +2
+      Delete $$APPDATA\.syncplay-nightly
+      IfFileExists "$$APPDATA\syncplay-nightly.ini" 0 +2
+      Delete $$APPDATA\syncplay-nightly.ini
+      DeleteRegKey HKCU "Software\SyncplayNightly"
     $${EndIf}
   SectionEnd
 """

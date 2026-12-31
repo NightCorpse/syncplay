@@ -224,11 +224,12 @@ class WatchedHistoryImportExportHelper(object):
 
     def _getBackupPath(self):
         directory = os.path.dirname(self._jsonPath)
+        base, ext = os.path.splitext(os.path.basename(self._jsonPath))
         timestamp = datetime.datetime.now().strftime("%Y-%m-%d-%H%M%S")
-        backupPath = os.path.join(directory, ".syncplay-watched.backup-{}.json".format(timestamp))
+        backupPath = os.path.join(directory, "{}.backup-{}{}".format(base, timestamp, ext))
         counter = 2
         while os.path.exists(backupPath):
-            backupPath = os.path.join(directory, ".syncplay-watched.backup-{}-{}.json".format(timestamp, counter))
+            backupPath = os.path.join(directory, "{}.backup-{}-{}{}".format(base, timestamp, counter, ext))
             counter += 1
         return backupPath
 

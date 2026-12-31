@@ -21,17 +21,18 @@ def getValueForOS(constantDict):
 
 # You might want to change these
 DEFAULT_PORT = 8999
-DEFAULT_CONNECTION_HOST = "syncplay.pl"
-DEFAULT_CONNECTION_PORT = 8997
+DEFAULT_CONNECTION_HOST = "syncplay.nightlyproject.dev"
+DEFAULT_CONNECTION_PORT = 8999
 DEFAULT_ROOM = "NightlyCinema"
+QSETTINGS_ORGANIZATION = "SyncplayNightly"
 OSD_DURATION = 3.0
 OSD_WARNING_MESSAGE_DURATION = 5.0
 NO_ALERT_OSD_WARNING_DURATION = 13.0
 MPC_OSD_POSITION = 1  # Right corner, 1 for left
 MPLAYER_OSD_LEVEL = 1
 UI_TIME_FORMAT = "[%X] "
-CONFIG_NAMES = [".syncplay", "syncplay.ini"]  # Syncplay searches first to last
-DEFAULT_CONFIG_NAME = "syncplay.ini"
+CONFIG_NAMES = [".syncplay-nightly", "syncplay-nightly.ini"]  # Syncplay searches first to last
+DEFAULT_CONFIG_NAME = "syncplay-nightly.ini"
 RECENT_CLIENT_THRESHOLD = "1.7.6"  # This and higher considered 'recent' clients (no warnings)
 MUSIC_FORMATS = [".mp3", ".m4a", ".m4p", ".wav", ".aiff", ".r", ".ogg", ".flac"] # ALL LOWER CASE!
 WARN_OLD_CLIENTS = True  # Use MOTD to inform old clients to upgrade
@@ -353,7 +354,7 @@ WATCHED_AUTOCREATESUBFOLDERS = False
 
 # JSON watched index feature
 WATCHED_HISTORY_ENABLED = False
-WATCHED_HISTORY_FILENAME_DEFAULT = ".syncplay-watched.json"
+WATCHED_HISTORY_FILENAME_DEFAULT = ".syncplay-nightly-watched.json"
 WATCHED_HISTORY_FILENAME = WATCHED_HISTORY_FILENAME_DEFAULT
 
 PRIVACY_HIDDENFILENAME = "**Hidden filename**"
