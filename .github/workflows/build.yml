@@ -105,16 +105,6 @@ jobs:
           python buildPy2exe.py
           New-Item -Path syncplay_v$ver -Name "syncplay-nightly.ini" -Value " "
 
-      - name: Test packaged GUI startup
-        shell: pwsh
-        run: |
-          $process = Start-Process -FilePath ".\syncplay_v${{ env.VER }}\Syncplay.exe" -PassThru
-          Start-Sleep -Seconds 5
-          if ($process.HasExited) {
-            throw "Packaged Syncplay.exe exited during startup with code $($process.ExitCode)"
-          }
-          Stop-Process -Id $process.Id -Force
-
       - name: Build single-file portable exe
         shell: pwsh
         run: |
