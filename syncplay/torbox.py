@@ -36,9 +36,6 @@ TORRENTIO_OPTIONS = "language=portuguese,japanese"
 LANGUAGE = "pt-BR"
 MAX_RESULTS = 20
 PICK_TTL = 2 * 60 * 60
-UHD = re.compile(r"\b(4k|2160p|uhd)\b", re.I)  # 4K sources are left out (the live is 1080p)
-RESOLUTION = re.compile(r"\b(\d{3,4}p|4k)\b", re.I)
-BELOW_4K = re.compile(r"\b(1440|1080|720|576|480|360)p\b", re.I)
 USER_AGENT = "Syncplay"
 
 _picks = {}   # token -> {"url", "info", "time"}
@@ -558,8 +555,7 @@ def _parse(stream):
 
 
 def sources(kind, tmdb_id, season_number=None, episode=None):
-    """Cached Torrentio streams of a movie or episode, Torrentio's order (language, quality, seeds);
-    no 4K."""
+    """Cached Torrentio streams of a movie or episode, Torrentio's order (language, quality, seeds)."""
     kind = "series" if kind == "series" else "movie"
     if is_kitsu(tmdb_id):
         paths = [_kitsu_path(kind, str(tmdb_id), season_number, episode)]
@@ -592,8 +588,6 @@ def sources(kind, tmdb_id, season_number=None, episode=None):
             if not stream.get("name", "").startswith("[TB+]") or not stream.get("url"):
                 continue  # not cached in TorBox
             source = _parse(stream)
-            if _is_4k(source):
-                continue
             token = secrets.token_urlsafe(12)
             meta = " · ".join(filter(None, [source["quality"], source["size"]]))
             _picks[token] = {"url": stream["url"], "time": now, "quality": source["quality"],
@@ -601,14 +595,6 @@ def sources(kind, tmdb_id, season_number=None, episode=None):
                                       "duration": title["duration"], "live": False}}
             results.append({"token": token, **source})
     return {"title": title["name"], "sources": results}
-
-
-def _is_4k(source):
-    """4K by Torrentio's quality; by the release name only when the quality has no resolution
-    ("1080p UHD BluRay" is a 1080p)."""
-    if RESOLUTION.search(source["quality"]):
-        return bool(UHD.search(source["quality"]))
-    return bool(UHD.search(source["release"])) and not BELOW_4K.search(source["release"])
 
 
 def _kitsu_path(kind, kitsu_id, season_number, episode):
